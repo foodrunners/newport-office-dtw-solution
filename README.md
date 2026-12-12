@@ -2,6 +2,12 @@
 
 A local design study for an office facilities planner. Start with the building, select **Level 8** or **Level 9**, choose a candidate asset, then **Plan a cost**. The site map locates selected transport stops. Green Mark lists the data gaps, not a score. No sample costs or telemetry are preloaded.
 
+## Review the architecture
+
+Choose **Podium** to look back along the planted Anson steps. Use **Sky gardens** and rotate to compare the projecting balconies with recessed gardens. **Roof** removes the screened cover; **Whole** restores it. Isolate **Level 8** or **Level 9**, then select **Plan** to hide the illustrative equipment and examine the canopy below the void. **3D** restores the equipment layer. The dimensions are not surveyed. The [reconstruction notes](01_evidence/output/architecture.md) link to the public plans and explain the approximations.
+
+The next discussion is the M&E layout and ownership boundary, followed by system-by-system simulation. [Cost planning and transport research](01_evidence/output/planning-and-transport.md) covers charts, inputs, LTA timing coverage and animation limits for later phases. These are proposals, not active feeds.
+
 ## Run
 
 Use Node 22.18+ (tested with Node 22). From the repository root:

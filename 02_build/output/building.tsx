@@ -27,8 +27,11 @@ function Sources() {
         "CDL · development brief":
           "https://www.cdl.com.sg/newsroom/cdl-kicks-off-2026-with-the-launch-of-newport-residences-part-of-rare-freehold-mixed-use-development-at-the-gateway-to-the-cbd-and-the-future-greater-southern-waterfront",
         "Tower · e-brochure": "https://www.newporttower.com.sg/assets/pdf/e-brochure.pdf",
-        "L8 · reference plan": "https://newportsingapore.com/images/newport-tower-l8.jpg",
-        "L9 · reference plan": "https://newportsingapore.com/images/newport-tower-l9.jpg",
+        "Tower · office plans": "https://www.newporttower.com.sg/workspace.html",
+        "L8 · bare plan": "https://www.newporttower.com.sg/assets/images/floorplans/L8-Bare.jpg",
+        "L9 · bare plan": "https://www.newporttower.com.sg/assets/images/floorplans/L9-Bare.jpg",
+        "L34 · Club Vista": "https://newportsingapore.com/images/residence-plan-l34.jpg",
+        "Roof · Newport Sky": "https://newportsingapore.com/images/residence-plan-roof-garden.jpg",
         "OSM · commercial footprint": "https://www.openstreetmap.org/way/1343518026",
       }).map(([name, url]) => (
         <a href={url} key={name} className="inline" target="_blank" rel="noreferrer">
@@ -64,7 +67,9 @@ function Overview() {
         <h3>Office floors</h3>
         <span className="tag">L02–09</span>
       </div>
-      <p className="muted">Isolate a floor to explore equipment and plan costs.</p>
+      <p className="muted">
+        Choose a floor, then Plan to compare the two office wings without equipment.
+      </p>
       {floors.map((n) => (
         <a className="pick floor" key={n} href={`#building/${n}`}>
           <svg viewBox="-64 -36 96 72" aria-hidden="true">
@@ -77,11 +82,11 @@ function Overview() {
               fill="#bce6dd"
             />
             <path d="M-43 6l23-23 9 8-24 24Z" fill="#479e95" />
-            <path d="M-21 6l14-13H5V7Z" fill="white" />
+            <path d="M-12 -9H8V5H-12Z" fill="#8cb9c7" />
           </svg>
           <span>
             <b>Level {n}</b>
-            <small>Office · M&E study</small>
+            <small>Office · {n === 9 ? "Shorter south wing" : "Anson terrace"}</small>
           </span>
           <ChevronRight />
         </a>
@@ -100,6 +105,11 @@ function Overview() {
           </div>
         ))}
       </div>
+      <h3 className="subhead">Garden levels</h3>
+      <p className="muted">
+        L25 Play · L29 Wellness · L34 Club Vista · L37 Fitness · L41 Horizon. Orbit to see the corner
+        gardens. Roof lifts the cover to reveal the pool.
+      </p>
       <Sources />
     </>
   );
@@ -118,7 +128,10 @@ function Detail({ level, active }: { level: number; active?: string }) {
         </a>
       </div>
       <p className="muted">
-        Indicative plate · diagonal core, canopy and terrace. Not for construction or navigation.
+        {level === 8
+          ? "The south wing reaches past the north wing."
+          : "The south wing steps back behind the north wing."}{" "}
+        The gridded glass canopy spans the void below. This is not a measured plan.
       </p>
       <div className="alert">
         <Info size={17} />

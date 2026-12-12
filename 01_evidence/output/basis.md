@@ -4,6 +4,8 @@ Scope: a local review of the full massing, office Levels 8 and 9, M&E candidates
 
 ## Model and map
 
+Use the [architectural reconstruction notes](architecture.md) for plan registration and level-specific changes. See the [cost and transport findings](planning-and-transport.md) for proposed later phases, not implemented services.
+
 CDL describes Newport Plaza as a 215 m, 45-storey mixed-use development: F&B at L1, Newport Tower offices L2–9, branded serviced apartments L10–22 and residences L23–45.[6][4] The address on the supplied site is 80 Anson Road; the OpenStreetMap commercial way instead carries number 82. Do not use a postal match to locate equipment.[1][3][10]
 
 The site layer uses a small OpenStreetMap snapshot, with the centre of way 1343518026’s bounding box as origin (103.8437516° E, 1.273177° N), ground and upper outlines, selected road centrelines and nearby transport points.[10][11] Local projection is equirectangular (east/right, south/down); straight-line offsets are not walking routes. © OpenStreetMap contributors, ODbL 1.0. The derived context JSON is offered separately under the same licence; see [terms](https://www.openstreetmap.org/copyright). Context heights and street widths are graphic only. No LTA times, station operating status or bus locations inferred.

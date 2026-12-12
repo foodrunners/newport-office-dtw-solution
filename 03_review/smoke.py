@@ -33,12 +33,31 @@ with sync_playwright() as pw:
     page.get_by_role('button',name='Rotate right').click()
     assert original!=page.locator('canvas').screenshot()
     page.get_by_role('button',name='Reset view').click()
+    def viewpoint(name,prefix=''):
+        button=page.get_by_role('button',name=name,exact=True)
+        button.click(timeout=3500)
+        assert button.get_attribute('aria-pressed')=='true'
+        assert page.locator('canvas').count()==1
+        snap(prefix+name.lower().replace(' ','-'))
+    for label in ('Podium','Sky gardens','Roof'):
+        viewpoint(label)
+        assert original!=page.locator('canvas').screenshot()
+    page.get_by_role('button',name='Reset view').click()
+    assert page.get_by_role('button',name='Whole',exact=True).get_attribute('aria-pressed')=='true'
     go('Level 8')
     shows('Air handling unit')
     snap('plate')
+    viewpoint('Plan')
+    assert not page.locator('.pin:visible').count()
+    viewpoint('3D')
+    assert page.locator('.pin:visible').count()==3
     assert page.locator('canvas').count()==1, 'Stale whole-building canvas after floor selection'
     go('Air handling unit')
     shows('Plan a cost')
+    viewpoint('Plan')
+    go('Distribution board')
+    assert page.locator('.pin.active:visible').inner_text()=='DB'
+    go('Air handling unit')
     go('Plan a cost')
     shows('OPEX')
     assert page.get_by_role('combobox', name='Asset',exact=True).input_value()=='L08-AHU'
@@ -51,7 +70,7 @@ with sync_playwright() as pw:
     shows('Check filters')
     page.reload(wait_until='networkidle')
     shows('187.09')
-    snap('plan')
+    snap('cost-plan')
     page.get_by_role('combobox',name='Cost type').select_option('CAPEX')
     page.get_by_label('Description').fill('Replacement estimate')
     page.get_by_label('Amount (SGD)').fill('400')
@@ -87,10 +106,13 @@ with sync_playwright() as pw:
     go('Building')
     page.set_viewport_size({'width':390,'height':844})
     snap('phone')
+    viewpoint('Roof','phone-')
+    viewpoint('Whole','phone-')
     go('Level 9')
     page.reload(wait_until='networkidle')
     shows('Air handling unit')
     snap('phone-floor')
+    viewpoint('Plan','phone-')
     assert not errors, errors
     print('PASS: offline tower, L8 asset, invalid + saved expense, reload, 10 readiness rows, map, mobile L9 deep link; no console errors')
     browser.close()

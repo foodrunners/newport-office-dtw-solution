@@ -5,17 +5,56 @@ import { buildModel, top } from "./model";
 import { assets } from "./assets";
 import d from "../../01_evidence/output/district.json" with { type: "json" };
 
+// Target, bearing, elevation, minimum visible width and height in metres.
+const views = {
+  Whole: [-13, 103, 0, 0.66, 0.32, 150, 243],
+  Podium: [1, 26, 1, 1.13, 0.49, 132, 110],
+  "Sky gardens": [-25, 158, 0, 0.88, 0.15, 78, 119],
+  Roof: [-26, 210, 1, 0, 1.36, 69, 68],
+  "3D": [-16, 1, 1, 0.21, 1.02, 104, 78],
+  Plan: [-16, 0, 1, 0, Math.PI / 2 - 0.0001, 94, 63],
+} as const;
+type View = keyof typeof views;
+const buildingViews: View[] = ["Whole", "Podium", "Sky gardens", "Roof"];
+const floorViews: View[] = ["3D", "Plan"];
+
 function create(canvas: HTMLCanvasElement, level: number) {
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: true });
   if (!gl) return null;
   const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: true, alpha: true });
   const scene = new T.Scene(),
     cam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 1600);
-  const target = level ? new T.Vector3(-19, 1, 0) : new T.Vector3(-16, 98, 0);
+  const target = new T.Vector3();
   const light = new T.DirectionalLight(0xffefd4, 1.89);
-  light.position.set(-150, 300, 160);
-  scene.add(light, new T.HemisphereLight(0xe5f5ff, 0xa8bcc5, 2.04));
+  // A fixed studio sun, not a time-of-day or solar study. Only refresh the
+  // depth texture when the cover or equipment changes visibility.
+  light.target.position.set(-13, level ? 0 : 98, 0);
+  light.position.copy(light.target.position).add(new T.Vector3(125, 300, 175));
+  light.castShadow = true;
+  const radius = level ? 62 : 148;
+  Object.assign(light.shadow.camera, {
+    left: -radius,
+    right: radius,
+    top: radius,
+    bottom: -radius,
+    near: 140,
+    far: 620,
+  });
+  light.shadow.camera.updateProjectionMatrix();
+  light.shadow.mapSize.setScalar(Math.min(renderer.capabilities.maxTextureSize, 2048));
+  light.shadow.normalBias = 0.13;
+  light.shadow.bias = -0.00013;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  scene.add(light, light.target, new T.HemisphereLight(0xe5f5ff, 0xa8bcc5, 1.94));
   const model = buildModel(level);
+  model.traverse((part) => {
+    if (part instanceof T.Mesh && part.material instanceof T.MeshLambertMaterial) {
+      part.castShadow = !part.material.transparent;
+      part.receiveShadow = true;
+    }
+  });
   scene.add(model);
   if (!level) {
     scene.fog = new T.Fog(0xe7eff1, 635, 1000);
@@ -29,17 +68,35 @@ function create(canvas: HTMLCanvasElement, level: number) {
   }
   const nodes = Array.from(canvas.parentElement?.querySelectorAll<HTMLElement>("[data-anchor]") ?? []);
   const compass = canvas.parentElement?.querySelector<HTMLElement>(".compass i");
-  let angle = level ? 0.23 : 0.68,
-    tilt = level ? 1.04 : 0.38,
+  let mode: View = level ? "3D" : "Whole",
+    angle = 0,
+    tilt = 0,
     zoom = 1;
+  const overlay = model.getObjectByName(level ? "equipment" : "crown");
+  function focus(view: View) {
+    mode = view;
+    const [x, y, z, bearing, elevation] = views[mode];
+    target.set(x, y, z);
+    angle = bearing;
+    tilt = elevation;
+    zoom = 1;
+    const visible = mode !== "Plan" && mode !== "Roof";
+    if (overlay && overlay.visible !== visible) {
+      overlay.visible = visible;
+      renderer.shadowMap.needsUpdate = true;
+    }
+    paint();
+  }
   function paint() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (w === 0 || h === 0) return;
+    const head = w <= 930 ? 105 : 79,
+      foot = h < 520 ? 74 : 98;
     const unit =
-      (level ? Math.max(91, (111 * h) / w) : Math.max(h < 490 ? 343 : 291, (190 * h) / w)) / zoom;
-    cam.top = unit / 2;
-    cam.bottom = -cam.top;
+      Math.max((views[mode][6] * h) / Math.max(160, h - head - foot), (views[mode][5] * h) / w) / zoom;
+    cam.top = unit * (0.5 + (head - foot) / (2 * h));
+    cam.bottom = cam.top - unit;
     cam.right = (unit * w) / h / 2;
     cam.left = -cam.right;
     cam.position.setFromSphericalCoords(620, Math.PI / 2 - tilt, angle).add(target);
@@ -66,10 +123,11 @@ function create(canvas: HTMLCanvasElement, level: number) {
   }
   const observer = new ResizeObserver(size);
   observer.observe(canvas);
+  focus(mode);
   size();
   const adjust = (dx: number, dy: number, k = 1) => {
     angle += dx;
-    tilt = T.MathUtils.clamp(tilt + dy, 0.16, 1.55);
+    if (mode !== "Plan") tilt = T.MathUtils.clamp(tilt + dy, 0.12, 1.55);
     zoom = T.MathUtils.clamp(zoom * k, 0.65, 2.7);
     paint();
   };
@@ -93,12 +151,7 @@ function create(canvas: HTMLCanvasElement, level: number) {
   };
   return {
     adjust,
-    reset() {
-      angle = level ? 0.23 : 0.68;
-      tilt = level ? 1.04 : 0.38;
-      zoom = 1;
-      paint();
-    },
+    focus,
     dispose() {
       observer.disconnect();
       canvas.onwheel = canvas.onpointerdown = canvas.onpointermove = canvas.onlostpointercapture = null;
@@ -109,6 +162,7 @@ function create(canvas: HTMLCanvasElement, level: number) {
           if (m instanceof T.InstancedMesh) m.dispose();
         }
       });
+      light.shadow.dispose();
       renderer.dispose();
     },
   };
@@ -117,6 +171,20 @@ export function Viewer({ level, active }: { level: number; active?: string }) {
   const ref = useRef<HTMLCanvasElement>(null),
     api = useRef<ReturnType<typeof create>>(null);
   const [fallback, setFallback] = useState(false);
+  const initial = level ? "3D" : "Whole";
+  const [mode, setMode] = useState<View>(initial);
+  const selected = useRef(active);
+  function focus(name: View) {
+    api.current?.focus(name);
+    setMode(name);
+  }
+  useEffect(() => {
+    if (active && active !== selected.current && mode === "Plan" && api.current) {
+      api.current.focus("3D");
+      setMode("3D");
+    }
+    selected.current = active;
+  }, [active, mode]);
   useEffect(() => {
     if (!ref.current) return;
     const el = ref.current;
@@ -134,17 +202,34 @@ export function Viewer({ level, active }: { level: number; active?: string }) {
     };
   }, [level]);
   return (
-    <div className={`view viewer ${level ? "isolated" : ""}`}>
+    <div className={`view viewer ${level ? "isolated" : ""}`} data-view={mode}>
       <canvas
         ref={ref}
         aria-label={level ? `Level ${level} conceptual floor` : "Newport Plaza 3D concept"}
       />
       <div className="viewtitle">
         <p className="kicker">{level ? "Office plate" : "Tanjong Pagar · Singapore"}</p>
-        <h2>{level ? `Level 0${level}` : "Newport Plaza"}</h2>
+        <h2>
+          {level
+            ? `Level 0${level}`
+            : mode === "Roof"
+              ? "Sky Pool · cover off"
+              : mode === "Podium"
+                ? "Anson terraces"
+                : mode === "Sky gardens"
+                  ? "Residential gardens"
+                  : "Newport Plaza"}
+        </h2>
       </div>
       {!fallback ? (
         <>
+          <fieldset className="viewpoints" aria-label="Architectural views">
+            {(level ? floorViews : buildingViews).map((name) => (
+              <button type="button" key={name} aria-pressed={name === mode} onClick={() => focus(name)}>
+                {name}
+              </button>
+            ))}
+          </fieldset>
           <div className="compass">
             <i>
               <b>N</b>
@@ -165,7 +250,7 @@ export function Viewer({ level, active }: { level: number; active?: string }) {
                 </a>
               ))
           ) : (
-            <div data-anchor={`4,${top(8)},3`} className="flag">
+            <div data-anchor={`4,${top(8)},-13`} className="flag">
               <a href="#building/9">
                 L09 <ChevronRight size={13} />
               </a>
@@ -181,7 +266,7 @@ export function Viewer({ level, active }: { level: number; active?: string }) {
                 ["Rotate right", RotateCw, () => api.current?.adjust(0.35, 0)],
                 ["Zoom out", Minus, () => api.current?.adjust(0, 0, 0.83)],
                 ["Zoom in", Plus, () => api.current?.adjust(0, 0, 1.2)],
-                ["Reset view", Scan, () => api.current?.reset()],
+                ["Reset view", Scan, () => focus(initial)],
               ] as const
             ).map(([name, Icon, fn]) => (
               <button type="button" key={name} aria-label={name} title={name} onClick={fn}>
@@ -189,7 +274,9 @@ export function Viewer({ level, active }: { level: number; active?: string }) {
               </button>
             ))}
           </div>
-          <div className="hint">Drag to orbit · Scroll to zoom</div>
+          <div className="hint">
+            {mode === "Plan" ? "Equipment hidden · Rotate or zoom" : "Drag to orbit · Scroll to zoom"}
+          </div>
         </>
       ) : (
         <div className="fallback">
@@ -202,7 +289,11 @@ export function Viewer({ level, active }: { level: number; active?: string }) {
       )}
       <div className="credit">
         {level ? (
-          "Concept only · Illustrative M&E"
+          mode === "Plan" ? (
+            "Indicative plan · Equipment hidden"
+          ) : (
+            "Concept only · Illustrative M&E"
+          )
         ) : (
           <>
             Approx. geometry ·{" "}

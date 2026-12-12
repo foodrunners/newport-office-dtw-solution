@@ -189,6 +189,82 @@ nav a[aria-current] svg {
 .viewer canvas:active {
   cursor: grabbing;
 }
+.viewer {
+  container-type: inline-size;
+}
+.viewpoints {
+  margin: 0;
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  top: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 16px);
+  background: #fafdffef;
+  border: 1px solid #c7d7db;
+  border-radius: 12px;
+  padding: 3px;
+  box-shadow: 0 4px 14px #15313e0e;
+}
+.viewpoints button {
+  min-width: 60px;
+  padding: 0 14px;
+  height: 38px;
+  border-radius: 9px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+}
+.viewpoints button:hover {
+  background: var(--soft);
+}
+.viewpoints button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.viewer:not([data-view="Whole"]) .flag,
+.viewer[data-view="Plan"] .pin {
+  display: none;
+}
+@container (max-width: 930px) {
+  .viewer .viewtitle {
+    top: 12px;
+    left: 18px;
+  }
+  .viewer .viewtitle h2 {
+    font-size: 20px;
+  }
+  .viewer .viewtitle .kicker {
+    font-size: 9px;
+    margin-bottom: 1px;
+  }
+  .viewer .compass {
+    width: 42px;
+    height: 42px;
+    right: 15px;
+    top: 9px;
+  }
+  .viewer .compass i {
+    transform-origin: center;
+    scale: 0.8;
+  }
+  .viewpoints {
+    top: 62px;
+  }
+  .viewpoints button {
+    height: 34px;
+    font-size: 12px;
+    padding: 0 10px;
+    min-width: 54px;
+  }
+}
+@container (max-width: 700px) {
+  .viewer .hint {
+    display: none;
+  }
+}
 .viewer:not(.isolated):after {
   content: "";
   position: absolute;
@@ -343,7 +419,7 @@ a.credit:hover {
   text-decoration: underline;
 }
 .flag {
-  transform: translate(58px, -50%);
+  transform: translate(101px, -50%);
   display: grid;
   gap: 3px;
 }
@@ -368,6 +444,13 @@ a.credit:hover {
   position: absolute;
   left: -64px;
   top: calc(50% - 5px);
+}
+.flag:before {
+  width: 101px;
+  left: -101px;
+}
+.flag:after {
+  left: -107px;
 }
 .flag a,
 .pin {
@@ -810,14 +893,14 @@ select {
     height: 49px;
   }
   .flag {
-    transform: translate(24px, -50%);
+    transform: translate(51px, -50%);
   }
   .flag:before {
-    width: 24px;
-    left: -24px;
+    width: 51px;
+    left: -51px;
   }
   .flag:after {
-    left: -30px;
+    left: -57px;
   }
   .viewtitle .kicker {
     font-size: 10px;
