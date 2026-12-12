@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env*
+!.env.example
+.local/
+current info.txt
+*.ifc
+*.dwg
+*.rvt
+*.log
+__pycache__/
+*.tsbuildinfo

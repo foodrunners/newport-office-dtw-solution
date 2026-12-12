@@ -1,0 +1,46 @@
+export type Line = {
+  id: string;
+  asset: string;
+  description: string;
+  cents: number;
+  year: number;
+  kind: "OPEX" | "CAPEX";
+};
+import { assets } from "./assets.ts";
+export function totals(rows: Line[], year: number) {
+  const sum = { OPEX: 0, CAPEX: 0 };
+  for (const row of rows) if (row.year === year) sum[row.kind] += row.cents;
+  return sum;
+}
+export function validated(value: unknown): Line[] {
+  const ids = new Set<string>();
+  if (!Array.isArray(value) || value.length > 10000) throw Error("Invalid plan size");
+  for (const r of value) {
+    if (
+      !r ||
+      typeof r.id !== "string" ||
+      !r.id ||
+      ids.has(r.id) ||
+      typeof r.description !== "string" ||
+      !r.description.trim() ||
+      r.description.length > 96 ||
+      !Number.isInteger(r.year) ||
+      r.year < 2000 ||
+      r.year > 2100 ||
+      !["CAPEX", "OPEX"].includes(r.kind) ||
+      !Number.isSafeInteger(r.cents) ||
+      r.cents <= 0 ||
+      r.cents > 99999999999 ||
+      !assets.some((a) => a.id === r.asset)
+    )
+      throw Error("Invalid plan entry");
+    ids.add(r.id);
+  }
+  return value;
+}
+export function parseAmount(input: string): number | null {
+  const match = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(input.trim());
+  if (!match) return null;
+  const value = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return value > 0 ? value : null;
+}
