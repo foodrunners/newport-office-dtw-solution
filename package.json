@@ -10,6 +10,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
+    "start": "node 02_build/output/local.ts",
     "lint": "biome lint 02_build/output 03_review vite.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test 03_review/*.test.ts",

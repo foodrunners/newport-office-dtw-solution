@@ -1,6 +1,10 @@
 pass
 # Evidence gate · local concept only
 
+Pass for a proposed Level 8 service register and directional arrows, synthetic replay and offline reference views only. Derive device IDs, roles and zone membership from the [service paths](level-8-services.md). Invert the [site extract](../../_tools/district.py) metre scales for approximate GeoJSON; omit positions for unmapped plant. This is not IFC registration, surveyed placement or live airflow. The [Green Mark matrix](green-mark-evidence.md) and [Changi requirements](lta-changi.md) identify missing evidence, not assessment results or journey times.
+
+[Read-only data proposal](live-data.md): the point schedule establishes a proposed SE carbon dioxide reading in ppm, not an installed sensor. Pass for offline fixture validation only. No signed mapping, source permissions, operational thresholds or real observations supplied.
+
 Building workspace: reuse the reviewed [basis](basis.md) without adding observations. Isolate existing model geometry only; L8/L9 equipment, L8 zone trends, building-level evidence gaps and district rail symbols have different scopes. The rail overlay is diagrammatic, not tunnel depth or a visitor route. No airport times or live feeds are cleared.
 
 MRT: [operator timetable and geometry review](mrt.md) passed for offline reference and illustrative movement. Inspected SMRT's rendered tables, LTA line and feed documentation, holiday dates and OSM stop membership. No authorised LTA export tested, live predictions, disruption status, surveyed paths or tracked trains.

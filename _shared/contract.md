@@ -4,6 +4,8 @@ The facilities planner needs to (1) move from site to a candidate M&E asset, (2)
 
 ## Design decisions
 
+- Local integration: one planner may inspect the same proposed device, associated zones and BMS point definitions from Building, M&E and a GeoJSON register. Use the existing local model, not fabricated IFC GUIDs. A Node loopback server may serve the built page and a fixed read-only model API on the same origin. The standalone HTML uses the same in-memory model without networking. Fail closed on inconsistent data. Only synthetic records may exercise the observation contract. No confidential data, persistence or operational controls in this slice.
+
 - React and strict TypeScript, Vite for a portable offline HTML file. Hash navigation for floor/asset, site, readiness and costs. Three.js orthographic model in local metres; move to measured IFC → GLB with stable asset IDs when licensed. No scene or map is survey or routing data.
 - Browser storage adapter for draft costs only. Validate before save and on load; surface write failures, separate cents, years and classes. One line is a one-time planned amount, not recurring spend or an approved budget. Local drafts belong to a browser and origin. Export for handoff.
 - Proposed shared backend: Fastify + TypeScript and PostgreSQL/PostGIS. Site/level/asset/point identities, versioned observations with units, UTC timestamps, quality and source. Site roles and audit before shared writes. No hosted service needed in the first slice. Only approved read-only BMS and maintenance-system data; controls and alarms stay with authorised systems and operators. Finance owns actual costs.

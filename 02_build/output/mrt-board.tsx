@@ -288,6 +288,7 @@ function Timetable({ code, way }: Choice) {
           trips. No live alerts or positions.
         </p>
       </details>
+      <a className="inline" href="#review/travel">Changi journey requirements →</a>
     </aside>
   );
 }

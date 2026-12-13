@@ -176,6 +176,7 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
             </span>
           </button>
         ))}
+        <a className="inline" href="#review/assets">Level 8 service register · GeoJSON</a>
         <p className="note">
           OSM snapshot · 13 Dec 2026. Pick an MRT entrance for regular train times. No live arrivals or
           vehicle positions.

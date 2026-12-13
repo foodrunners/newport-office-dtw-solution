@@ -22,6 +22,8 @@ Checked 13 December 2026 against the Specifications spread (PDF page 7) and the 
 
 Four review areas (NW, NE, SW, SE) group the office portions facing Bernam Street or Keppel Road. They do not define fire compartments, leases or measured thermal zones. The west link, circulation, core, canopy and outdoor terrace are not assigned separate loads. The plan and cutaway share local coordinates. Paths are connectivity sketches: elevations are exaggerated for visibility. Only representative branches are shown, not a complete duct return, wiring, fresh-air or piping layout. No sizing or compliance assessment is made.
 
+**Airflow illustration.** Follow the selected supply duct from AHU-N (NW or NE) or AHU-S (SW or SE) through its VAV box to its representative diffuser. The same two air segments drive the floor plan and the cutaway. The arrows show proposed direction only, independent of fan status and the scenario clock. Their speed and spacing have no physical meaning. The dashed blue line carries return water, not air. No return-air duct layout or room air distribution is inferred.
+
 **Review exercise.** If only one area feels warm, compare its temperature and terminal airflow against its neighbour on the same AHU. If both areas are affected, review shared fan proof, supply-air temperature and chilled-water conditions before inferring a cause. A command is not proof of response. No points are live. Agree ownership, zoning and availability before defining any simulations.
 
 ## Sources

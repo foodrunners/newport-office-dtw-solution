@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkFixture, replayFixture } from "../02_build/output/observation.ts";
+import { pointList } from "../02_build/output/services.ts";
+import { simulate, source } from "../02_build/output/simulation.ts";
+
+// Contract fixtures only. No installed tags, real measurements or operating thresholds.
+const binding = { source: "fixture-source", tag: "fixture-tag", maxAgeMs: 60_000, maxPpm: 5000 };
+const row = {
+  schema: "newport.co2-fixture.v1",
+  source: binding.source,
+  tag: binding.tag,
+  observedAt: "2025-01-01T00:00:00.000Z",
+  quality: "good",
+  value: 700,
+  unit: "ppm",
+};
+const received = Date.parse(row.observedAt) + 5_000;
+
+test("replay selects by observation time and never lets a late value fill a newer gap", async () => {
+  const fixture = await import("../02_build/output/observation.ts");
+  assert.ok("replayFixture" in fixture, "No ordering check for multiple samples");
+  const latest = { raw: row, receivedAt: received };
+  const late = {raw: {...row, observedAt: new Date(received - 6000).toISOString(), value: 950}, receivedAt: received + 1};
+  const gap = {raw: {...row, value: null, quality: "missing"}, receivedAt: received};
+  for (const list of [[latest, late], [late, latest], [latest, latest]]) {
+    assert.deepEqual(fixture.replayFixture(list, binding, received + 1), checkFixture(row, binding, received, received));
+  }
+  assert.deepEqual(fixture.replayFixture([gap, late], binding, received + 1), {state: "missing", value: null});
+  assert.deepEqual(fixture.replayFixture([], binding, received), {state: "missing", value: null});
+  assert.equal(fixture.replayFixture([], null, received).state, "restricted");
+  assert.equal(fixture.replayFixture([latest, {raw: {}, receivedAt: received}], binding, received).state, "invalid");
+});
+
+test("conflicting readings or quality block the latest timestamp until a newer sample arrives", () => {
+  const a = { raw: row, receivedAt: received };
+  const newer = {raw: {...row, observedAt: new Date(received).toISOString(), value: 725}, receivedAt: received};
+  for (const change of [{value: 950}, {quality: "missing", value: null}]) {
+    const b = {raw: {...row, ...change}, receivedAt: received};
+    for (const entries of [[a,b], [b,a], [a,b,a]]) {
+      assert.deepEqual(replayFixture(entries, binding, received), {state: "conflict", value: null});
+      assert.equal(replayFixture([...entries, newer], binding, received).value, 725);
+      assert.equal(replayFixture([newer, ...entries], binding, received).value, 725);
+    }
+  }
+  const repeat = {...a, receivedAt: received + 1000};
+  assert.deepEqual(replayFixture([repeat, a], binding, received + 1000), checkFixture(row, binding, received, received));
+});
+
+test("malformed JSON mappings fail closed instead of throwing or coercing", () => {
+  for (const change of [{tag: 7}, {tag: "  "}, {source: [binding.source]}, {maxPpm: null},
+    {maxPpm: 0}, {maxPpm: Infinity}, {maxPpm: 1_000_001}, {maxAgeMs: "60000"}]) {
+    assert.deepEqual(checkFixture(row, {...binding, ...change}, received, received), {
+      state: "restricted", value: null,
+    });
+  }
+});
+
+test("a fixture cannot exceed its independently configured sensor range", () => {
+  assert.equal(checkFixture({...row, value: 5000}, binding, received, received).value, 5000);
+  for (const value of [5000.1, 1_000_000_000]) {
+    assert.deepEqual(checkFixture({...row, value}, binding, received, received), {state: "invalid", value: null});
+  }
+  assert.equal(checkFixture(row, {...binding, maxPpm: 600}, received, received).state, "invalid");
+});
+
+test("a mapped fixture retains its observation time, scope and provenance", () => {
+  const point = pointList().find((p) => p.id === "L08-IAQ.CO2");
+  assert.ok(point && point.role === "Reading" && point.scope === "Keppel east");
+  assert.deepEqual(checkFixture(row, binding, received, received), {
+    state: "accepted",
+    provenance: "fixture",
+    pointId: point.id,
+    unit: point.unit,
+    observedAt: row.observedAt,
+    receivedAt: received,
+    source: binding.source,
+    value: row.value,
+  });
+});
+
+test("no binding, wrong tag, wrong units or simulation cannot supply a current value", () => {
+  const restricted = { state: "restricted", value: null };
+  assert.deepEqual(checkFixture(row, null, received, received), restricted);
+  const frame = simulate("reference")[0];
+  for (const sample of [
+    frame,
+    { ...row, ...frame.points["L08-IAQ.CO2"] },
+    { ...row, source },
+    { ...row, schema: "other" },
+    { ...row, tag: "different" },
+    { ...row, source: "alternate" },
+    { ...row, unit: "%" },
+    { ...row, approved: true },
+    { ...row, quality: "uncertain" },
+    { ...row, quality: "bad" },
+    ...[NaN, -1, Infinity, null, "700"].map((value) => ({ ...row, value })),
+  ]) {
+    assert.deepEqual(checkFixture(sample, binding, received, received), { state: "invalid", value: null });
+  }
+  assert.deepEqual(checkFixture({ ...row, source }, { ...binding, source }, received, received), restricted);
+});
+
+test("missing or lost readings are gaps, not zero or a previous good result", () => {
+  const gap = { state: "missing", value: null };
+  assert.deepEqual(checkFixture(null, binding, received, received), gap);
+  const outage = { ...row, quality: "missing", value: null };
+  assert.deepEqual(checkFixture(outage, binding, received, received), gap);
+  assert.equal(checkFixture({ ...row, value: 0 }, binding, received, received).value, 0);
+  assert.equal(checkFixture({ ...outage, value: 700 }, binding, received, received).state, "invalid");
+});
+
+test("a delayed receipt does not reset age; the same sample expires at the boundary", () => {
+  const expiry = Date.parse(row.observedAt) + binding.maxAgeMs;
+  assert.equal(checkFixture(row, binding, received, expiry - 1).state, "accepted");
+  for (const arrival of [received, expiry]) {
+    assert.deepEqual(checkFixture(row, binding, arrival, expiry), { state: "stale", value: null });
+  }
+});
+
+test("reject invalid UTC times, clock reversal and unsafe time policies", () => {
+  const invalid = { state: "invalid", value: null };
+  for (const observedAt of [
+    "2024-12-31T23:59:00",
+    "2024-02-30T00:00:00.000Z",
+    "2025-01-01T08:00:00.000+08:00",
+    new Date(received + 1).toISOString(),
+    "",
+  ]) {
+    assert.deepEqual(checkFixture({ ...row, observedAt }, binding, received, received), invalid);
+  }
+  assert.deepEqual(checkFixture(row, binding, received, received - 1), invalid);
+  assert.deepEqual(checkFixture(row, binding, NaN, received), invalid);
+  assert.deepEqual(checkFixture(row, binding, received, Infinity), invalid);
+  for (const maxAgeMs of [0, -1, NaN, 0.25, Infinity]) {
+    assert.deepEqual(checkFixture(row, { ...binding, maxAgeMs }, received, received), {
+      state: "restricted",
+      value: null,
+    });
+  }
+});

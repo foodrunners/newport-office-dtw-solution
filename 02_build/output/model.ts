@@ -2,7 +2,7 @@ import * as THREE from "three";
 import district from "../../01_evidence/output/district.json" with { type: "json" };
 import { drawArchitecture } from "./architecture.ts";
 import { roofBase, type Ring } from "./plans.ts";
-import {lines, type Trace} from './services.ts';
+import {airMarkers, lines, supplyPath, type Trace} from './services.ts';
 export { plate } from "./plans.ts";
 const { podium } = district;
 
@@ -138,6 +138,32 @@ function kit(root: THREE.Group) {
   return { root, box, slab, edge, strip, along, tree, garden, scaled, random, city, finish, top };
 }
 export type Kit = ReturnType<typeof kit>;
+
+// A directional stencil just above the supply duct and below equipment covers.
+export function airOverlay(route: Trace) {
+  const path = supplyPath(route);
+  if (!path) return;
+  const group = new THREE.Group();
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.86, -0.76);
+  shape.lineTo(1, 0);
+  shape.lineTo(-0.86, 0.76);
+  shape.lineTo(-0.44, 0);
+  shape.closePath();
+  const geometry = new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2);
+  const material = new THREE.MeshBasicMaterial({color: 0xeafffc, side: THREE.DoubleSide});
+  const points = path.points;
+  for (const _marker of airMarkers(points, 0)) group.add(new THREE.Mesh(geometry, material));
+  function move(phase: number) {
+    airMarkers(points, phase).forEach(({x, z, angle}, i) => {
+      const arrow = group.children[i];
+      arrow.position.set(x, 5.07, z);
+      arrow.rotation.y = -angle;
+    });
+  }
+  move(0);
+  return { group, move };
+}
 
 // A removable exploded overlay. Heights and section sizes separate systems
 // visually; they are not clearance, clash detection or fabrication data.

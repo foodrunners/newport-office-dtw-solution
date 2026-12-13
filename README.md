@@ -2,6 +2,16 @@
 
 A local design study for an office facilities planner. **Building** is the main workspace. The other views provide larger diagrams, point schedules, scenario comparisons, transit timetables, evidence requirements and draft costs. No sample costs or telemetry are preloaded.
 
+## Continue on another laptop
+
+Clone this repository or extract the GitHub source ZIP. Install Node 22.18+ and follow **Run** below. For a no-install demo, open the portable `Newport.html` from the handoff ZIP in Chrome or Edge. It runs without a server. The ZIP also contains the source at its recorded revision. Only a Git clone includes the history. Use a separate branch for your edits.
+
+**Three-minute walkthrough:** open M&E → Cooling → SE → Play airflow. Follow AHU-S through VAV-SE to DIF-SE. Switch to SW to see the other branch, then compare NW on AHU-N. The arrows also work in the 3D cutaway and Building. They start paused and show proposed direction only, not velocity, fan status or room coverage. Dashed blue is returning chilled water, not air.
+
+Select **Service register** from a circuit. Search `L08-IAQ.CO2`, choose the sensor and open its BMS route or test a conflicting reading. Search `L08-AHU` to compare the shared southern and northern branches. **Export GeoJSON** includes all proposed service devices and point definitions; unmapped plant has null geometry. Longitude/latitude invert the local scales in the [district converter](_tools/district.py). These diagram anchors are not surveyed or imported IFC placements. The site reference is © OpenStreetMap contributors, ODbL 1.0.
+
+**Reading quality** exercises the actual [offline validator](01_evidence/output/live-data.md), not a live data feed. Compare 59 and 60 seconds. Only a valid synthetic reading can display a number. The [Green Mark evidence matrix](01_evidence/output/green-mark-evidence.md) and [Changi journey requirements](01_evidence/output/lta-changi.md) are available offline from the same page. No score, traffic feed or airport ETA is implied.
+
 ## Work in Building
 
 - **Filter the model.** Click an exterior floor or choose any level from **All levels**. Drag to orbit. Only L8 and L9 have equipment concepts; the other floors isolate the exterior geometry, not measured interiors. Select **All levels** to return. From an L8 or L9 asset, **Plan a cost** opens a local draft.
@@ -44,10 +54,12 @@ Use Node 22.18+ (tested with Node 22). From the repository root:
 ```sh
 npm ci --ignore-scripts
 npm run check
-npm run dev
+npm start
 ```
 
-Use the loopback URL printed by Vite. Alternatively, open the generated `dist/index.html` directly in Chrome or Edge. The file includes all code, type and context data. WebGL 2 enables orbit and zoom; the site outline is the fallback. The source links are optional and require internet access. No server, API token or account is required for a local study.
+Open the printed `http://127.0.0.1:…/` address. `npm start` serves the built app and read-only `/api/v1/services.geojson` on an automatically assigned local port. The register requires the exact matching API snapshot there. Stop with Ctrl+C; rebuild and restart after changes. No server database, authentication or building connection. Do not expose this study server to a network. **Export drafts before stopping** because the port and therefore the browser storage origin can change.
+
+For frontend development, `npm run dev` uses Vite. Alternatively, open `dist/index.html` directly in Chrome or Edge. Both use the bundled register instead of the local API. The file includes all code, type and context data. WebGL 2 enables orbit and zoom; the site outline is the fallback. Source links are optional and require internet access. No API token or account is required for a local study.
 
 The planner stores **drafts only** in browser local storage. Each entry is an amount in SGD for one calendar year, not a repeating expense. Reuse the same file path and browser profile, or a stable localhost origin. Do not edit from multiple tabs. File URL storage is browser-dependent; export JSON regularly (integer cents). The export is for handoff, not automatic restore. Do not store confidential information here.
 
@@ -61,6 +73,9 @@ uv run --with playwright python 03_review/building_smoke.py
 uv run --with playwright python 03_review/services_smoke.py
 uv run --with playwright python 03_review/simulation_smoke.py
 uv run --with playwright python 03_review/mrt_smoke.py
+uv run --with playwright python 03_review/airflow_smoke.py
+uv run --with playwright python 03_review/evidence_smoke.py
+uv run --with playwright python 03_review/register_smoke.py
 python -I _tools/links.py
 ```
 

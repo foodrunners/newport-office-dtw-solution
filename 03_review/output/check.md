@@ -1,5 +1,17 @@
 pass
-# Review · Building workspace
+# Review · Level 8 register and evidence
+
+- `npm run check`, `python -I _tools/links.py` and all eight Playwright scripts in the README passed. In isolated Chrome, followed the proposed air route in the SVG, cutaway and Building; confirmed motion and pause by comparing rendered frames. Rechecked fallback, keyboard, mobile, MRT imports, 45 levels, scenario gaps and cost drafts.
+- The file and loopback GeoJSON agreed. The register contains 41 unique study devices with 45 proposed points. Only 35 devices have diagram anchors. Verified API loss and retry; no fallback reading or invented coordinates. Reviewed phone and desktop captures: no visible horizontal clipping. Dense labels near duct bends are easiest to inspect with Fit route.
+- Reading quality uses synthetic input, including a stale value at 60 seconds. Green Mark and Changi are requirements, not evidence of compliance or a journey estimate. Next decision: reconcile an authorised observation against an identified real asset and its source. No production sign-off.
+
+## Earlier validator-only review
+
+- The nine offline tests include malformed mappings, the fictional sensor range, out-of-order receipt, duplicate readings, conflicting values or quality, recovery and a later gap. The batch replay has no persistent state or live source.
+- The fixture tests reject the existing simulation frame and a simulated sample, unrecognised identities, unexpected fields, wrong units, invalid quality, unsafe clocks and readings at the expiry boundary. Missing data stays null; a delayed receipt cannot make an old value fresh. No real permission or source was tested.
+- `npm run check`, the link check and `03_review/building_smoke.py` passed. The HTML is byte-identical to the reviewed Building build; its desktop and phone findings below still apply. No UI or live integration is claimed. Obtain the operator's approval and reconcile a redacted historian extract before considering a connection.
+
+## Building workspace
 
 - `npm run check` passed (35 tests). All five offline Chrome walkthroughs passed against the rebuilt `dist/index.html`, as did the ICM link check. Checked the 45-level selector, same-canvas floor filtering, both MRT pins and playback, all 12 Level 8 zone/service paths, simulated zeros versus missing samples, detail links, fallback and narrow layouts.
 - Inspected the 1280 px overview and 320 px MRT captures. No major clipping seen; chart ticks, attribution and train symbols are small. Use the detail views for closer inspection. The rail animation is illustrative, the zone trends are simulated, and Green Mark shows evidence gaps rather than verified performance.

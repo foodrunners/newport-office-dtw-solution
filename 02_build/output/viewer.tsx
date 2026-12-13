@@ -3,7 +3,8 @@ import * as T from "three";
 import { StationPins, TrainPlayer } from "./building-rail";
 import { railModel, type RailChoice } from "./rail-model";
 import { RotateCcw, RotateCw, Plus, Minus, Scan, ChevronRight } from "lucide-react";
-import { buildModel, serviceGroup, top } from "./model";
+import { airOverlay, buildModel, serviceGroup, top } from "./model";
+import { AirGuide } from "./air-guide";
 import { zones, type Trace, type Zone } from "./services";
 import { assets } from "./assets";
 import d from "../../01_evidence/output/district.json" with { type: "json" };
@@ -89,6 +90,7 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
     zoom = 1;
   const overlay = model.getObjectByName(level ? "equipment" : "crown");
   let circuits: T.Group | undefined;
+  let air: ReturnType<typeof airOverlay>;
   function focus(view: View) {
     mode = view;
     const [x, y, z, bearing, elevation] = views[mode];
@@ -214,12 +216,19 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
       rail?.move(choice, t);
       renderer.render(scene, cam);
     },
+    moveAir(phase: number) {
+      if (!air) return;
+      air.move(phase);
+      renderer.render(scene, cam);
+    },
     showServices(t: Trace, id: string) {
       if (circuits) {
         scene.remove(circuits);
         release(circuits);
       }
       circuits = serviceGroup(t, id);
+      air = airOverlay(t);
+      if (air) circuits.add(air.group);
       scene.add(circuits);
       paint();
     },
@@ -257,6 +266,7 @@ export function Viewer({
     api = useRef<ReturnType<typeof create>>(null);
   const [fallback, setFallback] = useState(false);
   const move = useCallback((choice: RailChoice, t: number) => api.current?.train(choice, t), []);
+  const moveAir = useCallback((phase: number) => api.current?.moveAir(phase), []);
   const initial = mrt ? "MRT" : level ? "3D" : "Whole";
   const [mode, setMode] = useState<View>(initial);
   const selected = useRef(active);
@@ -292,7 +302,7 @@ export function Viewer({
   useLayoutEffect(() => {
     if (!level && !mrt) api.current?.flag(zone);
   }, [zone, level, mrt]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (services && active) api.current?.showServices(services, active);
   }, [services, active]);
   return (
@@ -448,6 +458,7 @@ export function Viewer({
           )}
         </div>
       </div>
+      {services?.layer === "cooling" && !fallback && <AirGuide route={services} move={moveAir} />}
       {rail && !fallback && <TrainPlayer key={`${rail.code}-${rail.way}`} choice={rail} move={move} />}
     </>
   );

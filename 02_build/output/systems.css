@@ -97,6 +97,44 @@
   height: 100%;
   min-height: 0;
 }
+.drawing-body:has(.air-guide) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.drawing-body:has(.air-guide) :is(.viewer, .service-plan) {
+  position: relative;
+}
+.air-guide {
+  background: var(--ink);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.air-guide button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 132px;
+  background: #95ecdc;
+  color: var(--ink);
+  border-radius: 6px;
+  font-weight: 700;
+}
+.air-guide button:where(:hover) { background: white; }
+.air-guide button:where(:focus-visible) { outline: 2px solid white; outline-offset: 3px; }
+.air-guide span { display: block; color: #c5dbdf; font-size: 12px; }
+@container (max-width: 490px) {
+  .air-guide { font-size: 11px; gap: 8px; padding: 8px; }
+  .air-guide span { font-size: 11px; }
+  .air-guide button { min-width: 106px; gap: 3px; }
+}
 .drawing-body .tools {
   bottom: 16px;
 }
@@ -366,6 +404,9 @@
   .drawing { grid-template-rows: auto auto auto auto; }
   .drawing-body { height: clamp(234px, 67vw, 510px); }
   .drawing-body:has(canvas) { height: clamp(320px, 84vw, 530px); }
+  .drawing-body:has(.air-guide) { height: auto; grid-template-rows: auto auto; }
+  .drawing-body:has(.air-guide) .service-plan { height: clamp(234px, 67vw, 510px); }
+  .drawing-body:has(.air-guide) .viewer { height: clamp(320px, 84vw, 530px); }
   .trace-panel { border-left: 0; border-top: 1px solid var(--line); padding: 19px; }
   .service-tree { order: 1; }
   .schedule-download, .trace-panel .sources { order: 2; }

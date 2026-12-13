@@ -10,6 +10,7 @@ import { Playback } from "./playback";
 import { Site } from "./site";
 import { Green } from "./green";
 import { Planner } from "./planner";
+import { Review } from "./review";
 import { assets } from "./assets";
 const pages = [
   ["building", "Building", Box],
@@ -53,7 +54,7 @@ function App() {
     return () => window.removeEventListener("hashchange", sync);
   }, []);
   const [route, sub, item,device,mode] = hash.slice(1).split("/");
-  const section = pages.find((p) => p[0] === route)?.[0] ?? "building";
+  const section = route === "review" ? route : pages.find((p) => p[0] === route)?.[0] ?? "building";
   const floor = /^[1-9]\d?$/.test(sub) && Number(sub) <= 45 ? Number(sub) : 0;
   return (
     <>
@@ -86,7 +87,9 @@ function App() {
         </div>
       </header>
       <Boundary key={section}>
-        {section === "simulation" ? (
+        {section === "review" ? (
+          <Review tab={sub} selected={item} zone={device} layer={mode} />
+        ) : section === "simulation" ? (
           <Playback key={hash} initial={[sub, item, device, mode]} />
         ) : section==='systems'?(
           <Systems layerId={sub} zoneId={item} deviceId={device} cutaway={mode==='3d'}/>

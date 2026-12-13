@@ -1,6 +1,8 @@
+import { useCallback, useRef } from "react";
+import { AirGuide } from "./air-guide";
 import { terraces } from "./architecture";
 import { plate, soften, type Ring } from "./plans";
-import { lines, trace, zones, type Device, type Run, type Trace, type Zone } from "./services";
+import { airMarkers, supplyPath, lines, trace, zones, type Device, type Run, type Trace, type Zone } from "./services";
 
 const points = (ring: Ring) => ring.map((p) => p.join(",")).join(" ");
 const floor = points(plate(8));
@@ -69,7 +71,7 @@ function Path({ run }: { run: Run }) {
       <polyline points={points(path)} stroke="white" strokeWidth={weight + 0.28} />
       <polyline points={points(path)} stroke={colour} strokeWidth={weight}
         strokeDasharray={kind === "return" ? "1.2 .55" : kind === "local" || kind === "data" ? ".48 .57" : undefined} />
-      {length > 6 && (
+      {kind !== "air" && length > 6 && (
         <path d="M-.62 -.77L.37 0L-.62 .77" stroke={colour} strokeWidth=".44"
           transform={`translate(${(x+u)/2} ${(y+v)/2}) rotate(${angle})`} />
       )}
@@ -91,6 +93,15 @@ function routeBounds(route:Trace){
   return [left-5,top-4,Math.max(...x)-left+10,Math.max(...y)-top+8].join(" ");
 }
 export function ServicePlan({ route, active, zoneLink, deviceLink, fit }: PlanProps) {
+  const arrows = useRef<SVGGElement>(null);
+  const air = supplyPath(route);
+  const move = useCallback((phase: number) => {
+    const path = supplyPath(route);
+    if (!path) return;
+    airMarkers(path.points, phase).forEach(({x,z,angle}, i) => {
+      arrows.current?.children[i]?.setAttribute("transform", `translate(${x} ${z}) rotate(${angle * 180 / Math.PI})`);
+    });
+  }, [route]);
   const devices = [...route.steps, ...route.branches];
   const visibleZones = fit ? [route.zone] : zones;
   const context = visibleZones.filter((z) => z !== route.zone).map((z) => trace(z, route.layer));
@@ -102,6 +113,7 @@ export function ServicePlan({ route, active, zoneLink, deviceLink, fit }: PlanPr
     }
   }
   return (
+    <>
     <svg className="service-plan" viewBox={fit ? routeBounds(route) : "-59 -30 92 62"} textAnchor="middle">
       <title>Level 8 proposed service zones and equipment</title>
       <Underlay />
@@ -130,6 +142,15 @@ export function ServicePlan({ route, active, zoneLink, deviceLink, fit }: PlanPr
         ))}
       </g>
       {route.runs.map((run) => <Path key={`${run.from}/${run.to}`} run={run} />)}
+      {air && (
+        <g ref={arrows} data-air-zone={route.zone.id} pointerEvents="none"
+          fill="#eafffc" stroke="#00584f" strokeWidth=".21" strokeLinejoin="round">
+          {airMarkers(air.points, 0).map(({x,z,angle}) => (
+            <path key={`${x},${z}`} d="M-.86 -.8L1 0L-.86 .8L-.44 0Z"
+              transform={`translate(${x} ${z}) rotate(${angle * 180 / Math.PI})`} />
+          ))}
+        </g>
+      )}
       {visibleZones.map((z) => (
         <g key={z.id} className="zone-stamp" pointerEvents="none" transform={`translate(${z.badge.join(" ")})`}>
           <circle r="2.06" fill={z === route.zone ? "var(--route)" : "#e0eaec"} />
@@ -150,5 +171,7 @@ export function ServicePlan({ route, active, zoneLink, deviceLink, fit }: PlanPr
         );
       })}
     </svg>
+    {air && <AirGuide route={route} move={move} />}
+    </>
   );
 }

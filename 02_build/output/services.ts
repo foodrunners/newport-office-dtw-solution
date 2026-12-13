@@ -95,6 +95,40 @@ export function trace(zone:Zone,layer:Layer):Trace{
   const back:XY[]=north?[[-18.7,-8.3],[-25.2,0.3]]:[[-30,13.6],[-36,4.5],[-32,0]];
   return {zone,layer,steps:[...supply,ahu,vav,diffuser],branches:[],runs:[run(riser,ahu,'water',...feed),run(ahu,riser,'return',...back),run(ahu,vav,'air',[north?-12:-26,zone.terminal[1]]),run(vav,diffuser,'air')]};
 }
+// Join only the selected supply duct. Water return is not return air.
+export function supplyPath(route: Trace) {
+  if (route.layer !== "cooling") return;
+  const ducts = route.runs.filter((r) => r.kind === "air");
+  const [feed, delivery] = ducts;
+  if (ducts.length !== 2 || feed.to !== delivery.from) return;
+  const ahu = route.steps.find((d) => d.id === feed.from);
+  if (!ahu || feed.to !== `VAV-${route.zone.id}` || delivery.to !== `DIF-${route.zone.id}`) return;
+  return {
+    source: ahu.tag, terminal: feed.to, outlet: delivery.to,
+    points: [...feed.path, ...delivery.path.slice(1)],
+  };
+}
+
+// Equal distances along the polyline, not equal times per segment. One
+// illustrative phase drives both renderers; this is not a flow rate.
+export function airMarkers(points: XY[], phase: number) {
+  let length = 0;
+  const spans = points.slice(1).map(([u, v], i) => {
+    const [x, z] = points[i];
+    const start = length;
+    length += Math.hypot(u - x, v - z);
+    return { x, z, start, end: length, angle: Math.atan2(v - z, u - x) };
+  });
+  if (!length) return [];
+  const count = Math.max(3, Math.round(length / 4.5));
+  return Array.from({ length: count }, (_, i) => {
+    const at = (phase + (i * length) / count) % length;
+    const span = spans.find((s) => at < s.end) ?? spans[0];
+    const d = at - span.start;
+    return { x: span.x + d * Math.cos(span.angle), z: span.z + d * Math.sin(span.angle), angle: span.angle };
+  });
+}
+
 export function deviceOn(route: Trace, deviceId?: string) {
   const { layer } = route;
   const preferred = layer === "cooling" ? route.steps.find((d) => d.tag.startsWith("AHU")) : layer === "power" ? route.steps.find((d) => d.id === "L08-DB") : undefined;

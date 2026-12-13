@@ -37,6 +37,7 @@ export function Green() {
           <Unplug size={18} /> No digital feeds connected. Equipment concepts and budget lines do not
           count as evidence.
         </div>
+        <a className="inline" href="#review/green">Review evidence requirements →</a>
         <div className="columns">
           {layers.map((g) => (
             <section key={g.label} className="box">

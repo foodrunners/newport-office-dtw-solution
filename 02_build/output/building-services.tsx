@@ -84,6 +84,7 @@ export function Circuit({ route, device }: { route: Trace; device: Device }) {
       <a className="inline" href={`#systems/${path}/${device.id}`}>
         Floor plan & point details <ArrowUpRight size={15} />
       </a>
+      <a className="inline" href={`#review/assets/${device.id}/${zone.id}/${layer}`}>Service register</a>
     </section>
   );
 }
