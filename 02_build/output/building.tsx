@@ -147,6 +147,56 @@ function Overview() {
     </>
   );
 }
+function Guide() {
+  return (
+    <details className="b-more b-guide">
+      <summary>Operator guide &amp; limitations</summary>
+      <p className="muted">
+        Study workspace only. No live BMS telemetry, surveyed BIM/IFC placements, Green Mark
+        certification, real Changi ETAs or control/dispatch paths are connected. Missing values are
+        always withheld rather than shown as zero or normal.
+      </p>
+      <h3 className="subhead">5-stop demo route</h3>
+      <ol className="b-guide-list">
+        <li>
+          <a className="inline b-guide-link" href="#building/8/cooling/SE/L08-AHU">
+            L8 cooling cutaway
+          </a>{" "}
+          — follow AHU-S → VAV-SE and directional air guide.
+        </li>
+        <li>
+          <a className="inline b-guide-link" href="#review/assets/VAV-SE/SE/cooling">
+            BIM/GIS service register
+          </a>{" "}
+          — inspect geometry bounds, service chain and synthetic IFC crosswalk.
+        </li>
+        <li>
+          <a className="inline b-guide-link" href="#review/investigation/SE/ahu_trip/660">
+            Operational investigation
+          </a>{" "}
+          — compare fan run proof vs command echo, outage vs inactivity and read-only maintenance
+          notes.
+        </li>
+        <li>
+          <a className="inline b-guide-link" href="#review/historian/recovery/L08-IAQ.CO2">
+            Synthetic iBMS historian
+          </a>{" "}
+          — verify explicit gaps, late arrivals, conflicts, 60 s expiry and recovery.
+        </li>
+        <li>
+          <a className="inline b-guide-link" href="#green/iaq/unconnected">
+            Green Mark gate
+          </a>{" "}
+          &amp;{" "}
+          <a className="inline b-guide-link" href="#review/travel">
+            Changi travel gate
+          </a>{" "}
+          — inspect fail-closed readiness gates and honest JSON exports.
+        </li>
+      </ol>
+    </details>
+  );
+}
 function Context() {
   return (
     <details className="b-more">
@@ -304,6 +354,7 @@ export function Building({
         )}
         <SelectedGreenIndicator />
         <Readiness />
+        <Guide />
         <Context />
       </aside>
     </main>

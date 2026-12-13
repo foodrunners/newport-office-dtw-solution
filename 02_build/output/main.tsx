@@ -27,14 +27,32 @@ class Boundary extends Component<{ children: ReactNode }> {
   }
   render() {
     return this.state.failed ? (
-      <main className="paper">
-        <h1>This view is unavailable.</h1>
-        <p>Reload the file or select another view. No readings have been inferred.</p>
+      <main className="paper" tabIndex={-1}>
+        <div className="wrap">
+          <h1>This view is unavailable.</h1>
+          <p>Reload the file or return to Building. No readings have been inferred.</p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              location.hash = "building";
+              this.setState({ failed: false });
+            }}
+          >
+            Return to Building
+          </button>
+        </div>
       </main>
     ) : (
       this.props.children
     );
   }
+}
+function focusMain() {
+  const main = document.querySelector<HTMLElement>("main");
+  if (!main) return;
+  if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+  main.focus();
 }
 function App() {
   // Keep the Building cursor in memory when drilling into a detail page.
@@ -59,6 +77,9 @@ function App() {
   return (
     <>
       <header>
+        <button type="button" className="skip-link" onClick={focusMain}>
+          Skip to main content
+        </button>
         <a className="brand" href="#building">
           <svg
             aria-hidden="true"
@@ -74,7 +95,7 @@ function App() {
           <span>Newport</span>
           <small>Office twin</small>
         </a>
-        <nav>
+        <nav aria-label="Primary navigation">
           {pages.map(([id, name, Icon]) => (
             <a key={id} href={`#${id}`} aria-current={section === id ? "page" : undefined}>
               <Icon size={17} strokeWidth={1.8} />

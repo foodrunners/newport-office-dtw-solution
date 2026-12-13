@@ -1,5 +1,24 @@
 pass
-# Review · Changi transport leg completeness & freshness gates
+# Review · Stabilisation, accessibility & handoff readiness
+
+- `npm run check` (75 files linted with 0 warnings, strict TypeScript, 80/80 Node tests, `dist/index.html` SHA-256 `05eb5f8501c53fa0f0c403d5e80c3a5199040829369b504406106118fe9aaa1f`), `python -I _tools/links.py` and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests and zero `localStorage` writes):
+  - Keyboard `Tab` → `Enter` on `Skip to main content` focuses `<main>` without mutating the hash route.
+  - All 18 routes pass landmark (`1 <main>`, `>= 1 <h1>`, labelled `<nav>`), visible button accessible-name, secondary `<nav>` link contrast/non-column layout, and zero horizontal overflow checks at `1280×900`, `390×844` and `320×740`.
+  - Secondary `<nav>` links (`nav.bim-jump-bar a`) retain readable teal ink on hover (fixing the pre-existing `nav a:hover { color: white }` contrast defect).
+  - Mounted hash navigation between `#review/travel/rail/rail-cancellation/T4` and `#review/travel/road/road-missing-segment/T1` cleanly resyncs controls and gate verdicts (`data-trv-status="suppressed-missing-leg"`).
+  - `TrainPlayer` exposes descriptive `aria-valuetext`; Building home renders **Operator guide & limitations** collapsed by default and expands to reveal study limitations and the 5-stop demo route.
+  - WebGL-disabled fallback (`role="status"`) offers direct contextual navigation (`Open Site map`, `Open 2D Floor plan`, `Open EW15 service hours`, `Open Changi travel gate`) across Building, L8 cutaway, MRT and Systems 3D.
+  - All seven read-only loopback endpoints return `200` with `Cache-Control: no-store`, and Service Register outage clears stale state into `.reg-outage[role="alert"]` and recovers via `Retry`.
+- **Recorded actual gaps (outside local study scope until owner-supplied inputs & approvals exist):**
+  1. No live iBMS/BMS connection, operator credentials, signed point schedule or alarm/control/dispatch path (all historian and investigation views use deterministic synthetic fixtures and simulations).
+  2. No measured BIM/IFC files or surveyed coordinates (diagram anchors invert `_tools/district.py` scales; IFC crosswalk uses `SYNTHETIC-IFC-` placeholders only).
+  3. No real Green Mark v7 verification evidence or whole-building utility/meter dataset (L8/L9 study slices never certify whole-building compliance).
+  4. No permitted live LTA/SMRT feed, real-time Changi ETA, live traffic feed or bus arrival integration (bus expansion and new OPEX/CAPEX workflows remain deferred).
+  5. Draft cost entries remain browser-profile local storage only (no shared multi-user database, authentication or finance ledger sync; export JSON before stopping loopback on ephemeral ports).
+- **Short working demo route (5 stops):** `#building/8/cooling/SE/L08-AHU` → `#review/assets/VAV-SE/SE/cooling` → `#review/investigation/SE/ahu_trip/660` → `#review/historian/recovery/L08-IAQ.CO2` → `#green/iaq/unconnected` & `#review/travel`.
+
+## Changi transport leg completeness & freshness gates
 
 - `npm run check` (79/79 tests), `python -I _tools/links.py` and all thirteen Playwright scripts in the README passed against the rebuilt bundle (`dist/index.html`) and local `127.0.0.1` server.
 - Verified in isolated Chrome (offline `file://` and loopback `http://127.0.0.1`, reduced motion, zero external requests and zero `localStorage` writes): Building MRT (`#building/mrt/EW15/EW14`) shows the `[WITHHELD · NO LIVE FEED]` Changi readiness card distinguishing illustrative rail motion from timetables and routes into `#review/travel`; `#review/travel` exercises `unconnected`, `rail-cancellation` (`EW4 → CG2` branch cancelled), `rail-missing-leg` (`walk-to-station` & `terminal-access` missing, never zero), `rail-after-midnight` (`00:10 SGT` past EW15 `23:21` last Changi connection), `rail-stale-update` (`180 s ≥ 120 s` measured from source UTC, never receipt time), `road-missing-segment` (ECP corridor masked), `road-closure-stale` (closure + `360 s ≥ 300 s`), and `fictional-rehearsal-complete` (`T3` vs `T4` shuttle transfer with walk/wait/transfer/travel breakdown separated from flight allowance while keeping `liveEtaMinutes: null`).

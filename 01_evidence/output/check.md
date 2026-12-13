@@ -1,5 +1,9 @@
 pass
-# Evidence gate · Changi transport leg completeness & freshness gates
+# Evidence gate · Stabilisation, accessibility & operator onboarding
+
+Pass for Queue 6 stabilisation, accessibility, error handling and operator onboarding across the existing study scope only. Introduces no new data feeds, building measurements, surveyed geometry, IFC GlobalIds, certification claims, live ETAs, traffic feeds, bus expansion or OPEX/CAPEX expansion. Preserves all prior evidence boundaries (`01_evidence/output/basis.md`, `live-data.md`, `level-8-services.md`, `simulation.md`, `mrt.md`, `green-mark-evidence.md`, `lta-changi.md`) and adds an explicit collapsed-by-default **Operator guide & limitations** summary on Building home so operators see the study boundaries and working demo route without mistaking synthetic fixtures or simulations for live telemetry.
+
+## Changi transport leg completeness & freshness gates
 
 Pass for deterministic rail and road-condition leg completeness and freshness gates to Changi Airport (`#review/travel`) and read-only readiness links inside Building MRT and Site map only. Derived strictly from the reviewed [Changi requirements](lta-changi.md), [MRT review](mrt.md) and [transport planning](planning-and-transport.md). Models EW15 → Changi Airport strictly as a Tanah Merah (`EW4`) connection (never a through train), distinguishes `scheduled`, `predicted`, `observed-position` and `illustrative-motion`, suppresses totals on cancelled, closed, missing, after-midnight (`23:21` SGT regular EW15 connection boundary) or stale observations (measured strictly from canonical UTC source time, never receipt time), and stamps every readiness export `liveFeedConnected: false`, `containsRealEta: false`, `containsObservedPositions: false`, `containsLiveTraffic: false`, `throughTrainClaimed: false`, `qualifiedForOperationalUse: false` and `busExpansionDeferred: true`. Preserves existing MRT timetables, local-only GTFS ZIP worker and draft cost IDs without adding external feeds, unlicensed data, bus expansion or new OPEX/CAPEX features.
 

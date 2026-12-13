@@ -80,9 +80,9 @@ export type Selection = { selected?: string; zone?: string; layer?: string };
 export function Review({ tab, ...selection }: Selection & { tab: string }) {
   const current = sections.some(([id]) => id === tab) ? tab : "assets";
   return <main className="paper review"><div className="wrap">
-    <div className="review-links">{sections.map(([id, title]) =>
+    <nav className="review-links" aria-label="Review sections">{sections.map(([id, title]) =>
       <a key={id} href={`#review/${id}`} aria-current={current === id ? "page" : undefined}>{title}</a>)}
-    </div>
+    </nav>
     <article>
       {current === "assets" ? <Register {...selection} /> : current === "investigation" ? <InvestigationDrilldown {...selection} /> : current === "historian" ? <HistorianDrilldown {...selection} /> : <>
         {current === "data" && <Replay />}

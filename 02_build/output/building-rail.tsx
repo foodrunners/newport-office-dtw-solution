@@ -120,6 +120,7 @@ export function TrainPlayer({
       <input
         type="range"
         aria-label="Train playback"
+        aria-valuetext={`${code} · ${trainPose(stations[code].tracks[way], t).phase} · ${t.toFixed(1)} s`}
         min="0"
         max="12"
         step="0.05"

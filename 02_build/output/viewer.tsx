@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as T from "three";
 import { StationPins, TrainPlayer } from "./building-rail";
+import { directions, stations } from "./mrt";
 import { railModel, type RailChoice } from "./rail-model";
 import { RotateCcw, RotateCw, Plus, Minus, Scan, ChevronRight } from "lucide-react";
 import { airOverlay, buildModel, serviceGroup, top } from "./model";
@@ -425,16 +426,58 @@ export function Viewer({
             </div>
           </>
         ) : (
-          <div className="fallback">
-            {cutaway ? (
-              "WebGL 2 unavailable · Choose Floor plan to trace services."
+          <div className="fallback" role="status">
+            {cutaway && services ? (
+              <>
+                <p>WebGL 2 unavailable · 2D floor plan and point schedule remain available.</p>
+                <div className="fallback-links">
+                  <a
+                    className="inline"
+                    href={`#systems/${services.layer}/${services.zone.id}${active ? `/${active}` : ""}`}
+                  >
+                    Open 2D Floor plan
+                  </a>
+                  <a className="inline" href="#site">
+                    Open Site map
+                  </a>
+                </div>
+              </>
+            ) : rail ? (
+              <>
+                <svg viewBox="-70 -50 140 100" role="img" aria-label="Site footprints">
+                  <polygon points={d.podium.map((p) => p.join(",")).join(" ")} fill="#abc9cc" />
+                  <polygon points={d.shaft.map((p) => p.join(",")).join(" ")} fill="#24626a" />
+                </svg>
+                <p>WebGL 2 unavailable · Site outlines only</p>
+                <div className="fallback-links">
+                  <a
+                    className="inline"
+                    href={`#site/${stations[rail.code].entrance}/${directions[rail.code][rail.way].nextCode}`}
+                  >
+                    Open {rail.code} service hours
+                  </a>
+                  <a className="inline" href="#review/travel">
+                    Open Changi travel gate
+                  </a>
+                </div>
+              </>
             ) : (
               <>
                 <svg viewBox="-70 -50 140 100" role="img" aria-label="Site footprints">
                   <polygon points={d.podium.map((p) => p.join(",")).join(" ")} fill="#abc9cc" />
                   <polygon points={d.shaft.map((p) => p.join(",")).join(" ")} fill="#24626a" />
                 </svg>
-                WebGL 2 unavailable · Site outlines only
+                <p>WebGL 2 unavailable · Site outlines only</p>
+                <div className="fallback-links">
+                  <a className="inline" href="#site">
+                    Open Site map
+                  </a>
+                  {level === 8 && (
+                    <a className="inline" href={`#systems/cooling/${zone.id}`}>
+                      Open 2D Floor plan
+                    </a>
+                  )}
+                </div>
               </>
             )}
           </div>

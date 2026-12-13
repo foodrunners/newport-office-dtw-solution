@@ -10,6 +10,7 @@ import {
   resolveChangiTerminal,
   resolveTransportMode,
   resolveTransportScenario,
+  resolveTravelSelection,
   validateChangiExport,
   type ChangiTerminal,
   type LegGateResult,
@@ -82,22 +83,17 @@ export function TravelGate({
   zone?: string;
   layer?: string;
 }) {
-  const initialMode: TransportMode =
-    selected === "rail" || selected === "road"
-      ? selected
-      : (changiScenarios.find((s) => s.id === selected)?.defaultMode ?? "rail");
-  const initialScenario: TransportScenarioId =
-    selected === "rail" || selected === "road"
-      ? resolveTransportScenario(zone)
-      : resolveTransportScenario(selected);
-  const initialTerminal: ChangiTerminal =
-    selected === "rail" || selected === "road"
-      ? resolveChangiTerminal(layer)
-      : resolveChangiTerminal(zone);
+  const initial = resolveTravelSelection(selected, zone, layer);
+  const [mode, setMode] = useState<TransportMode>(initial.mode);
+  const [scenarioId, setScenarioId] = useState<TransportScenarioId>(initial.scenarioId);
+  const [terminal, setTerminal] = useState<ChangiTerminal>(initial.terminal);
 
-  const [mode, setMode] = useState<TransportMode>(initialMode);
-  const [scenarioId, setScenarioId] = useState<TransportScenarioId>(initialScenario);
-  const [terminal, setTerminal] = useState<ChangiTerminal>(initialTerminal);
+  useEffect(() => {
+    const next = resolveTravelSelection(selected, zone, layer);
+    setMode(next.mode);
+    setScenarioId(next.scenarioId);
+    setTerminal(next.terminal);
+  }, [selected, zone, layer]);
 
   const localApi = isLocalHistorianMode();
   const [attempt, setAttempt] = useState(0);
@@ -112,7 +108,11 @@ export function TravelGate({
       : {
           loading: false,
           failed: false,
-          evaluation: evaluateChangiScenario(initialMode, initialScenario, initialTerminal),
+          evaluation: evaluateChangiScenario(
+            initial.mode,
+            initial.scenarioId,
+            initial.terminal,
+          ),
           attempt: 0,
         },
   );

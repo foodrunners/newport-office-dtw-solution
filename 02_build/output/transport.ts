@@ -353,6 +353,30 @@ export function resolveTransportScenario(raw?: string): TransportScenarioId {
     : "unconnected";
 }
 
+export function resolveTravelSelection(
+  selected?: string,
+  zone?: string,
+  layer?: string,
+): { mode: TransportMode; scenarioId: TransportScenarioId; terminal: ChangiTerminal } {
+  if (selected === "rail" || selected === "road") {
+    const scenarioId = resolveTransportScenario(zone);
+    const meta = scenarioById.get(scenarioId);
+    const reconciled = meta?.appliesTo.includes(selected) ? scenarioId : "unconnected";
+    return {
+      mode: selected,
+      scenarioId: reconciled,
+      terminal: resolveChangiTerminal(layer),
+    };
+  }
+  const scenarioId = resolveTransportScenario(selected);
+  const meta = scenarioById.get(scenarioId);
+  return {
+    mode: meta?.defaultMode ?? "rail",
+    scenarioId,
+    terminal: resolveChangiTerminal(zone),
+  };
+}
+
 export function formatUtcToSgt(utcIso: string): string {
   const ms = parseCanonicalUtc(utcIso);
   if (ms === undefined) return "Invalid UTC";

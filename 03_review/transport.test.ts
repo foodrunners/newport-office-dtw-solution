@@ -250,3 +250,35 @@ test("fictional complete rehearsal separates components and terminal T4 shuttle 
     false,
   );
 });
+
+test("resolveTravelSelection normalizes hash deep-links and reconciles incompatible mode/scenario pairs", async () => {
+  const { resolveTravelSelection } = await import("../02_build/output/transport.ts");
+
+  assert.deepEqual(resolveTravelSelection(undefined, undefined, undefined), {
+    mode: "rail",
+    scenarioId: "unconnected",
+    terminal: "T3",
+  });
+  assert.deepEqual(resolveTravelSelection("rail", "rail-cancellation", "T4"), {
+    mode: "rail",
+    scenarioId: "rail-cancellation",
+    terminal: "T4",
+  });
+  assert.deepEqual(resolveTravelSelection("road", "road-missing-segment", "T1"), {
+    mode: "road",
+    scenarioId: "road-missing-segment",
+    terminal: "T1",
+  });
+  // Shorthand without explicit mode derives default mode from scenario
+  assert.deepEqual(resolveTravelSelection("road-closure-stale", "T2", undefined), {
+    mode: "road",
+    scenarioId: "road-closure-stale",
+    terminal: "T2",
+  });
+  // Explicit mode mismatched with scenario resets scenario to unconnected rather than breaking gate
+  assert.deepEqual(resolveTravelSelection("rail", "road-missing-segment", "T4"), {
+    mode: "rail",
+    scenarioId: "unconnected",
+    terminal: "T4",
+  });
+});

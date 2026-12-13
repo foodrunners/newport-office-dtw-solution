@@ -136,15 +136,22 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
           <button
             type="button"
             title="Zoom out"
+            aria-label="Zoom out"
             disabled={zoom <= 1}
             onClick={() => setZoom(zoom - 0.5)}
           >
             <Minus />
           </button>
-          <button type="button" title="Reset map" onClick={center}>
+          <button type="button" title="Reset map" aria-label="Reset map" onClick={center}>
             <LocateFixed />
           </button>
-          <button type="button" title="Zoom in" disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.5)}>
+          <button
+            type="button"
+            title="Zoom in"
+            aria-label="Zoom in"
+            disabled={zoom >= 3}
+            onClick={() => setZoom(zoom + 0.5)}
+          >
             <Plus />
           </button>
         </div>

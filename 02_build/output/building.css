@@ -1002,3 +1002,18 @@
   line-height: 1.42;
   color: var(--muted);
 }
+.b-guide + .b-more {
+  margin-top: 0;
+}
+.b-guide-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.b-guide-link {
+  display: inline;
+}

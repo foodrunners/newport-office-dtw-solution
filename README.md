@@ -6,6 +6,14 @@ A local design study for an office facilities planner. **Building** is the main 
 
 Clone this repository or extract the GitHub source ZIP. Install Node 22.18+ and follow **Run** below. For a no-install demo, open the portable `Newport.html` from the handoff ZIP in Chrome or Edge. It runs without a server. The ZIP also contains the source at its recorded revision. Only a Git clone includes the history. Use a separate branch for your edits.
 
+**Five-stop demo route** (also available from **Operator guide & limitations** on Building home):
+
+1. **L8 cooling cutaway (`#building/8/cooling/SE/L08-AHU`)** — play directional airflow from `AHU-S` through `VAV-SE` to `DIF-SE` (illustrative direction only, not velocity or fan proof; dashed blue is returning chilled water).
+2. **BIM/GIS service register (`#review/assets/VAV-SE/SE/cooling`)** — inspect unified `site → level → zone → service → device → point` vocabulary, geometry validation (`35 mapped · 6 off-floor unmapped`), upstream/downstream service chain, Site pin and synthetic IFC crosswalk (including revision-conflict withholding; never invented GlobalIds).
+3. **Operational investigation (`#review/investigation/SE/ahu_trip/660`)** — compare fan run proof (`FAN_RUN`) vs command echo (`FAN_REQ`), local zone vs shared fault, controller outage vs scheduled inactivity, and read-only synthetic maintenance notes (`SYNTH-WO-`; never auto-dispatched or acknowledged).
+4. **Synthetic iBMS historian (`#review/historian/recovery/L08-IAQ.CO2`)** — inspect deterministic gaps, late arrivals never overwriting newer gaps, invalid-quality withholding, conflicting duplicates, 60 s observation-time expiry, recovery and zone comparison.
+5. **Green Mark & Changi readiness gates (`#green/iaq/unconnected` & `#review/travel`)** — test fail-closed evidence and leg/freshness gates (missing, partial, incompatible, cancelled, closed, after-midnight past `23:21`, stale updates) and download honest JSON readiness packs.
+
 **Three-minute walkthrough:** open M&E → Cooling → SE → Play airflow. Follow AHU-S through VAV-SE to DIF-SE. Switch to SW to see the other branch, then compare NW on AHU-N. The arrows also work in the 3D cutaway and Building. They start paused and show proposed direction only, not velocity, fan status or room coverage. Dashed blue is returning chilled water, not air.
 
 Select **Service register** from a circuit. Search `L08-IAQ.CO2`, choose the sensor and open its BMS route or test a conflicting reading. Search `L08-AHU` to compare the shared southern and northern branches. **Export GeoJSON** includes all proposed service devices and point definitions; unmapped plant has null geometry. Longitude/latitude invert the local scales in the [district converter](_tools/district.py). These diagram anchors are not surveyed or imported IFC placements. The site reference is © OpenStreetMap contributors, ODbL 1.0.
@@ -81,8 +89,17 @@ uv run --with playwright python 03_review/bim_gis_smoke.py
 uv run --with playwright python 03_review/investigation_smoke.py
 uv run --with playwright python 03_review/green_mark_smoke.py
 uv run --with playwright python 03_review/transport_smoke.py
+uv run --with playwright python 03_review/stabilisation_smoke.py
 python -I _tools/links.py
 ```
+
+## Known limitations & remaining operational gaps
+
+- **No live BMS/CMMS connection:** historian, operational investigation and maintenance records use deterministic synthetic fixtures and simulations only; no operator credentials, alarm acknowledgement, dispatch or control writes exist.
+- **No surveyed geometry or real IFC:** floor/site anchors invert `_tools/district.py` metre scales; IFC crosswalk entries use `SYNTHETIC-IFC-` placeholders with `approvedPlacement: false`.
+- **No Green Mark certification claim:** L8/L9 study slices and simulated metrics never count as real evidence or whole-building verification.
+- **No live LTA/SMRT feed or Changi ETA:** rail animation is illustrative only, EW15 → Changi is modelled strictly as a Tanah Merah (`EW4`) connection (never a through train), and bus expansion / new OPEX-CAPEX features remain deferred.
+- **Local-only cost drafts:** cost entries stay in browser `localStorage` per file path/origin; export JSON before closing an ephemeral loopback server port.
 
 The smoke test uses a disposable browser profile and saves captures in `.local/`. Keep the checked-in map for reproducibility. To refresh, review the [source boundary](01_evidence/output/basis.md), download its OSM source 11 as a JSON file outside the repo and run `python _tools/district.py PATH_TO_OSM_JSON`. Recheck IDs, coordinates, attribution and tests before replacing the snapshot. The extract is © OpenStreetMap contributors, [ODbL 1.0](https://www.openstreetmap.org/copyright); the ICM checker is distributed under [its MIT licence](_tools/LICENSE.icm).
 

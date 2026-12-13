@@ -54,7 +54,10 @@ export function Register({ selected, zone, layer }: Selection) {
         if (active) setModel(next);
       })
       .catch(() => {
-        if (active) setFailed(true);
+        if (active) {
+          setModel(null);
+          setFailed(true);
+        }
       })
       .finally(() => clearTimeout(timer));
     return () => {
@@ -68,8 +71,15 @@ export function Register({ selected, zone, layer }: Selection) {
 
   if (failed) {
     return (
-      <div role="alert">
-        Register unavailable. Check the local server and rebuild if the model changed.
+      <div className="reg-outage" role="alert">
+        <div>
+          <b>Register unavailable.</b>
+          <p>
+            The local service register API (<code>/api/v1/services.geojson</code>) did not return
+            the matching model revision. No stale fallback has been shown. Check the local server
+            and rebuild if the model changed.
+          </p>
+        </div>
         <button className="secondary" type="button" onClick={() => setFailed(false)}>
           Retry
         </button>

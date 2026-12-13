@@ -359,7 +359,8 @@
   margin-bottom: 0;
   min-width: 0;
 }
-.trv-outage {
+.trv-outage,
+.reg-outage {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -371,9 +372,15 @@
   border-left: 4px solid #9c3424;
   border-radius: 8px;
 }
-.trv-outage p {
+.trv-outage p,
+.reg-outage p {
   margin: 0;
   font-size: 13px;
+}
+.reg-outage > div {
+  display: grid;
+  gap: 4px;
+  max-width: 68ch;
 }
 .trv-verdict {
   display: grid;
