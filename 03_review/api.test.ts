@@ -94,3 +94,23 @@ test("loopback historian survives server restart and clean rebuild on a disposab
   assert.equal(rebuilt.store.sha256, firstHash);
   assert.deepEqual(rebuiltPayload, firstPayload);
 });
+
+test("loopback exposes read-only BIM/GIS geometry validation and synthetic IFC crosswalk summary", async (t) => {
+  const { validateRegisterGeometry } = await import("../02_build/output/geometry-validation.ts");
+  const { ifcCrosswalkSummary } = await import("../02_build/output/ifc-crosswalk.ts");
+  const { server, url } = await start("<head></head><body>test</body>");
+  t.after(() => {
+    server.close();
+  });
+
+  const api = `${url}api/v1/bim-gis/summary`;
+  const res = await fetch(api);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  const body = (await res.json()) as { schema: string; geometry: unknown; ifcCrosswalk: unknown };
+  assert.equal(body.schema, "newport.bim-gis-summary.v1");
+  assert.deepEqual(body.geometry, validateRegisterGeometry(register));
+  assert.deepEqual(body.ifcCrosswalk, ifcCrosswalkSummary());
+  assert.equal((await fetch(api, { method: "POST" })).status, 405);
+  assert.equal((await fetch(api, { headers: { Origin: "https://example.org" } })).status, 403);
+});

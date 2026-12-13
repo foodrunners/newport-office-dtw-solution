@@ -47,7 +47,9 @@ export function Circuit({ route, device }: { route: Trace; device: Device }) {
       <a href="#building" className="inline">
         <ArrowLeft size={15} /> Whole building
       </a>
-      <p className="kicker">Level 8 · Proposed M&E · {zone.id}</p>
+      <p className="kicker">
+        Newport Plaza · L08 · {zone.id} · {names[layer]} · {device.id}
+      </p>
       <h1>
         {names[layer]} · {zone.name}
       </h1>
@@ -83,6 +85,9 @@ export function Circuit({ route, device }: { route: Trace; device: Device }) {
       </p>
       <a className="inline" href={`#systems/${path}/${device.id}`}>
         Floor plan & point details <ArrowUpRight size={15} />
+      </a>
+      <a className="inline" href={`#site/device/${device.id}`}>
+        Site / GeoJSON context
       </a>
       <a className="inline" href={`#review/assets/${device.id}/${zone.id}/${layer}`}>Service register</a>
     </section>

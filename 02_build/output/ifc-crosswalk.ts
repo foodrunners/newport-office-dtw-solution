@@ -1,0 +1,222 @@
+import { register } from "./register.ts";
+
+// Small reviewable synthetic IFC identity/property crosswalk.
+// Never invents real 22-char IFC GlobalIds, complete IFC support, or approved positions.
+export const IFC_CROSSWALK_SCHEMA = "newport.ifc-crosswalk.v1";
+
+export type SyntheticIfcEntry = Readonly<{
+  deviceId: string;
+  ifcClass: string;
+  syntheticRef: string;
+  modelRevision: string;
+  provenance: "synthetic-study";
+  approvedPlacement: false;
+  propertySet: string;
+  expectedProperties: readonly string[];
+}>;
+
+export type IfcCrosswalkResolution =
+  | Readonly<{
+      status: "mapped";
+      deviceId: string;
+      entry: SyntheticIfcEntry;
+      conflicts: readonly SyntheticIfcEntry[];
+      note: string;
+    }>
+  | Readonly<{
+      status: "absent";
+      deviceId: string;
+      entry: null;
+      conflicts: readonly SyntheticIfcEntry[];
+      note: string;
+    }>
+  | Readonly<{
+      status: "revision-conflict";
+      deviceId: string;
+      entry: null;
+      conflicts: readonly SyntheticIfcEntry[];
+      note: string;
+    }>;
+
+const SYNTHETIC_REF_PATTERN = /^SYNTHETIC-IFC-[A-Z0-9-]{4,48}$/;
+const registerDeviceIds = new Set(register.features.map((f) => f.id));
+
+export const defaultIfcCrosswalk: readonly SyntheticIfcEntry[] = [
+  {
+    deviceId: "L08-AHU",
+    ifcClass: "IfcUnitaryEquipment",
+    syntheticRef: "SYNTHETIC-IFC-L08-AHU-S-001",
+    modelRevision: "mep-study-r1",
+    provenance: "synthetic-study",
+    approvedPlacement: false,
+    propertySet: "Pset_UnitaryEquipmentTypeAirHandler",
+    expectedProperties: ["NominalSupplyAirFlow", "FanOperationProof", "CoolingCoilValvePosition"],
+  },
+  {
+    deviceId: "L08-AHU-N",
+    ifcClass: "IfcUnitaryEquipment",
+    syntheticRef: "SYNTHETIC-IFC-L08-AHU-N-002",
+    modelRevision: "mep-study-r1",
+    provenance: "synthetic-study",
+    approvedPlacement: false,
+    propertySet: "Pset_UnitaryEquipmentTypeAirHandler",
+    expectedProperties: ["NominalSupplyAirFlow", "FanOperationProof", "CoolingCoilValvePosition"],
+  },
+  {
+    deviceId: "VAV-SE",
+    ifcClass: "IfcAirTerminalBox",
+    syntheticRef: "SYNTHETIC-IFC-L08-VAV-SE-003",
+    modelRevision: "mep-study-r1",
+    provenance: "synthetic-study",
+    approvedPlacement: false,
+    propertySet: "Pset_AirTerminalBoxTypeCommon",
+    expectedProperties: ["NominalAirFlowRate", "DamperPositionFeedback"],
+  },
+  {
+    deviceId: "VAV-NW",
+    ifcClass: "IfcAirTerminalBox",
+    syntheticRef: "SYNTHETIC-IFC-L08-VAV-NW-004",
+    modelRevision: "mep-study-r1",
+    provenance: "synthetic-study",
+    approvedPlacement: false,
+    propertySet: "Pset_AirTerminalBoxTypeCommon",
+    expectedProperties: ["NominalAirFlowRate", "DamperPositionFeedback"],
+  },
+  {
+    deviceId: "L08-IAQ",
+    ifcClass: "IfcSensor",
+    syntheticRef: "SYNTHETIC-IFC-L08-IAQ-SE-005",
+    modelRevision: "mep-study-r1",
+    provenance: "synthetic-study",
+    approvedPlacement: false,
+    propertySet: "Pset_SensorTypeCO2Sensor",
+    expectedProperties: ["SetPointConcentration", "RoomTemperatureRange", "RelativeHumidityRange"],
+  },
+  {
+    deviceId: "L08-DB",
+    ifcClass: "IfcElectricDistributionBoard",
+    syntheticRef: "SYNTHETIC-IFC-L08-DB-006",
+    modelRevision: "mep-study-r1",
+    provenance: "synthetic-study",
+    approvedPlacement: false,
+    propertySet: "Pset_ElectricDistributionBoardOccurrence",
+    expectedProperties: ["MainSwitchRating", "FeederScheduleRef"],
+  },
+  {
+    deviceId: "MTR",
+    ifcClass: "IfcFlowMeter",
+    syntheticRef: "SYNTHETIC-IFC-L08-MTR-007",
+    modelRevision: "mep-study-r1",
+    provenance: "synthetic-study",
+    approvedPlacement: false,
+    propertySet: "Pset_FlowMeterTypeEnergyMeter",
+    expectedProperties: ["ActivePowerUnit", "CTRatioConfirmed"],
+  },
+  {
+    deviceId: "CHW",
+    ifcClass: "IfcPipeSegment",
+    syntheticRef: "SYNTHETIC-IFC-L08-CHW-008",
+    modelRevision: "mep-study-r1",
+    provenance: "synthetic-study",
+    approvedPlacement: false,
+    propertySet: "Pset_PipeSegmentTypeCommon",
+    expectedProperties: ["SupplyWaterTempPoint", "ReturnWaterTempPoint", "FlowRatePoint"],
+  },
+];
+
+// Synthetic conflict dataset demonstrating how disagreeing revisions fail closed and withhold a match.
+export const syntheticConflictEntries: readonly SyntheticIfcEntry[] = [
+  ...defaultIfcCrosswalk,
+  {
+    deviceId: "VAV-SE",
+    ifcClass: "IfcDamper",
+    syntheticRef: "SYNTHETIC-IFC-L08-VAV-SE-R2-CONFLICT",
+    modelRevision: "mep-study-r2-draft",
+    provenance: "synthetic-study",
+    approvedPlacement: false,
+    propertySet: "Pset_DamperTypeControlDamper",
+    expectedProperties: ["DamperPositionFeedback"],
+  },
+];
+
+export function validateCrosswalkEntries(entries: readonly SyntheticIfcEntry[]): {
+  valid: boolean;
+  errors: string[];
+} {
+  const errors: string[] = [];
+  for (const entry of entries) {
+    if (!registerDeviceIds.has(entry.deviceId)) {
+      errors.push(`Unknown deviceId "${entry.deviceId}"`);
+    }
+    if (!SYNTHETIC_REF_PATTERN.test(entry.syntheticRef)) {
+      errors.push(`Crosswalk ref "${entry.syntheticRef}" must use SYNTHETIC-IFC- prefix (never invent real GlobalIds)`);
+    }
+    if (entry.provenance !== "synthetic-study") {
+      errors.push(`Entry for "${entry.deviceId}" must declare provenance "synthetic-study"`);
+    }
+    if (entry.approvedPlacement !== false) {
+      errors.push(`Entry for "${entry.deviceId}" must keep approvedPlacement=false`);
+    }
+  }
+  return { valid: errors.length === 0, errors };
+}
+
+export function resolveIfcCrosswalk(
+  deviceId: string,
+  entries: readonly SyntheticIfcEntry[] = defaultIfcCrosswalk,
+): IfcCrosswalkResolution {
+  const matches = entries.filter((e) => e.deviceId === deviceId);
+  if (matches.length === 0) {
+    return {
+      status: "absent",
+      deviceId,
+      entry: null,
+      conflicts: [],
+      note: "Unmapped in synthetic IFC crosswalk — absent mapping is explicit; do not invent GlobalIds.",
+    };
+  }
+
+  // Deduplicate identical entries; withhold as revision-conflict if any revision, class, or ref disagrees.
+  const distinct = new Map<string, SyntheticIfcEntry>();
+  for (const m of matches) {
+    const key = `${m.modelRevision}|${m.ifcClass}|${m.syntheticRef}|${m.propertySet}`;
+    distinct.set(key, m);
+  }
+  const unique = Array.from(distinct.values()).sort((a, b) =>
+    `${a.modelRevision}|${a.syntheticRef}`.localeCompare(`${b.modelRevision}|${b.syntheticRef}`),
+  );
+
+  if (unique.length > 1) {
+    return {
+      status: "revision-conflict",
+      deviceId,
+      entry: null,
+      conflicts: unique,
+      note: `Withheld due to ${unique.length} conflicting synthetic IFC revisions (${unique.map((u) => u.modelRevision).join(" vs ")}).`,
+    };
+  }
+
+  return {
+    status: "mapped",
+    deviceId,
+    entry: unique[0],
+    conflicts: [],
+    note: "Synthetic IFC4.3 study crosswalk only — not an imported IFC model or approved placement.",
+  };
+}
+
+export function ifcCrosswalkSummary(entries: readonly SyntheticIfcEntry[] = defaultIfcCrosswalk) {
+  const check = validateCrosswalkEntries(entries);
+  const resolutions = register.features.map((f) => resolveIfcCrosswalk(f.id, entries));
+  return {
+    schema: IFC_CROSSWALK_SCHEMA,
+    provenance: "synthetic-study" as const,
+    approvedPlacement: false as const,
+    valid: check.valid,
+    mappedCount: resolutions.filter((r) => r.status === "mapped").length,
+    absentCount: resolutions.filter((r) => r.status === "absent").length,
+    conflictCount: resolutions.filter((r) => r.status === "revision-conflict").length,
+    totalDevices: resolutions.length,
+    entries,
+  };
+}

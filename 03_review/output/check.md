@@ -1,5 +1,11 @@
 pass
-# Review · synthetic iBMS historian
+# Review · unified BIM / GIS graph & synthetic IFC crosswalk
+
+- `npm run check` (64/64 tests), `python -I _tools/links.py` and all ten Playwright scripts in the README passed against the rebuilt bundle (`dist/index.html`) and local `127.0.0.1` server.
+- Verified in isolated Chrome (offline `file://` and loopback `http://127.0.0.1`): function search (`airflow terminal` → 4 VAV terminals), unified `site → level → zone → service → device → point` vocabulary, upstream/downstream service-chain links, Site/GeoJSON device pin (`#site/device/VAV-SE`) with approximate anchor caveat, explicit unmapped geometry on off-floor Plant (`BMS`), return-in-context loop across Service register → Site → 3D Building → Floor plan → Service register → Zone trends, geometry checks banner (`35 mapped inside L08 plate · 6 off-floor unmapped`), synthetic IFC crosswalk (`mapped`, `absent`, and toggled `revision-conflict` probe withholding conflicting revisions without inventing real GlobalIds), and read-only `/api/v1/bim-gis/summary`.
+- Checked desktop and narrow mobile widths (1280, 390, 320 px): zero horizontal overflow, zero console/page errors, zero external requests. Next decision: proceed to Queue 3 (operational investigation workflow in Building: filter/compare zones, equipment, points, issues and time windows across historian, simulation, cost and evidence).
+
+## Synthetic iBMS historian
 
 - `npm run check` (60/60 tests), `python -I _tools/links.py` and all nine Playwright scripts in the README passed against the rebuilt bundle (`dist/index.html`) and local `127.0.0.1` server.
 - Verified in isolated Chrome (offline `file://`, UTC host timezone, reduced motion and WebGL-disabled fallback): Building historian shows synthetic provenance, explicit gaps broken cleanly on the timeline SVG, late arrivals recorded without replacing newer gaps, recovery, conflicts, invalid-quality withholding, 59 s vs 60 s expiry, withheld comparison on gaps and incompatible units, device-linked `VAV-SE.FLOW`, drill-down audit table, ingress order log and synthetic JSON export (`provenance: "synthetic-fixture"`, `value: null` during gaps).

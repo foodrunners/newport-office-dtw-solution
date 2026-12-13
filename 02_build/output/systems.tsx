@@ -145,6 +145,7 @@ export function Systems({layerId, zoneId, deviceId, cutaway}: Selection) {
           )}
         </div>
         <DeviceDetail device={active} />
+        <a className="inline" href={`#site/device/${active.id}`}>Site / GeoJSON context</a>
         <a className="inline" href={`#review/assets/${active.id}/${zone.id}/${layer}`}>Service register</a>
         <div className="schedule-download">
           <button type="button" className="secondary" onClick={exportSchedule}><Download size={16} />Export point list</button>

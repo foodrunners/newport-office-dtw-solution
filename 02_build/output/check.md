@@ -1,5 +1,9 @@
 pass
-# Build gate · synthetic iBMS historian
+# Build gate · unified BIM / GIS graph & synthetic IFC crosswalk
+
+`npm run check` passed on Node 22.23.1: 64 files linted cleanly with Biome, strict TypeScript, 64/64 Node tests and the standalone Vite single-file build (`dist/index.html`). No new npm dependencies. Extends `register.ts` with canonical `site → level → zone → service → device → point` vocabulary, function classification, `searchRegister()` and connected service-chain edges; adds fail-closed geometry validation (`geometry-validation.ts`), reviewable synthetic IFC crosswalk with conflict withholding and GlobalId guardrail (`ifc-crosswalk.ts`), read-only `/api/v1/bim-gis/summary` (`local.ts`), Site device context (`#site/device/<id>` in `site.tsx`), and select-once return links across Building, Floor plan, Service register, Site map, Zone trends and Historian. Vite still ignores two Lucide `use client` directives.
+
+## Synthetic iBMS historian
 
 `npm run check` passed on Node 22.23.1: 61 files linted cleanly with Biome, strict TypeScript, 60/60 Node tests and the standalone Vite single-file build (`dist/index.html`). No new npm dependencies. Reuses `observation.ts` without duplicating validation; adds pure `historian.ts` on the proposed `pointList()` namespace, disposable `.local/` NDJSON persistence (`historian-store.ts`), read-only `/api/v1/historian/*` loopback endpoints (`local.ts`) and Building + drill-down UI (`building-historian.tsx`, `review-historian.tsx`). Covers explicit gap vs late arrival, valid recovery, newer invalid-quality withholding older good values, conflicting unequal-receipt duplicates in both arrival orders, observation-based expiry, quarantine, server restart, clean rebuild, corruption rejection and path confinement. Vite still ignores two Lucide `use client` directives.
 

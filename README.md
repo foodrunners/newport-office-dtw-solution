@@ -57,7 +57,7 @@ npm run check
 npm start
 ```
 
-Open the printed `http://127.0.0.1:…/` address. `npm start` serves the built app, read-only `/api/v1/services.geojson`, and read-only synthetic historian endpoints (`/api/v1/historian/scenarios` and `/api/v1/historian/points` backed by a disposable NDJSON dataset in `.local/historian/`) on an automatically assigned local port. The register requires the exact matching API snapshot there. Stop with Ctrl+C; rebuild and restart after changes. No server database, authentication or building connection. Do not expose this study server to a network. **Export drafts before stopping** because the port and therefore the browser storage origin can change.
+Open the printed `http://127.0.0.1:…/` address. `npm start` serves the built app, read-only `/api/v1/services.geojson`, read-only `/api/v1/bim-gis/summary` (geometry validation and synthetic IFC crosswalk summary), and read-only synthetic historian endpoints (`/api/v1/historian/scenarios` and `/api/v1/historian/points` backed by a disposable NDJSON dataset in `.local/historian/`) on an automatically assigned local port. The register requires the exact matching API snapshot there. Stop with Ctrl+C; rebuild and restart after changes. No server database, authentication or building connection. Do not expose this study server to a network. **Export drafts before stopping** because the port and therefore the browser storage origin can change.
 
 For frontend development, `npm run dev` uses Vite. Alternatively, open `dist/index.html` directly in Chrome or Edge. Both use the bundled register instead of the local API. The file includes all code, type and context data. WebGL 2 enables orbit and zoom; the site outline is the fallback. Source links are optional and require internet access. No API token or account is required for a local study.
 
@@ -77,6 +77,7 @@ uv run --with playwright python 03_review/airflow_smoke.py
 uv run --with playwright python 03_review/evidence_smoke.py
 uv run --with playwright python 03_review/register_smoke.py
 uv run --with playwright python 03_review/historian_smoke.py
+uv run --with playwright python 03_review/bim_gis_smoke.py
 python -I _tools/links.py
 ```
 

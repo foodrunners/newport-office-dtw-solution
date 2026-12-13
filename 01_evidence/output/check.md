@@ -1,5 +1,9 @@
 pass
-# Evidence gate · synthetic iBMS historian
+# Evidence gate · unified BIM / GIS graph & synthetic IFC crosswalk
+
+Pass for a unified study vocabulary (`site → level → zone → service → device → point`), function search, connected service-chain navigation, geometry validation and a small reviewable synthetic IFC crosswalk only. Derives all 41 device records, 45 proposed points and upstream/downstream edges from the reviewed [service paths](level-8-services.md) and [site extract](../../_tools/district.py). Explicitly validates Singapore origin, `+east/+lon` and `+south/-lat` axes, Level 8 plate containment (35 mapped devices) and omitted geometry for off-floor plant (6 unmapped devices). Crosswalk entries use `SYNTHETIC-IFC-` placeholder references with `approvedPlacement: false`; absent mappings and revision conflicts fail closed without inventing real IFC GlobalIds, claiming complete IFC support, or implying surveyed positions.
+
+## Synthetic iBMS historian
 
 Pass for a versioned, read-only local synthetic historian and Building drill-down only. Reuses the reviewed [offline validator](live-data.md) and proposed [Level 8 point schedule](level-8-services.md) without adding a second identifier namespace, live BMS feed, operator credentials, control path or operating thresholds. Every mapped point preserves its proposed native unit, versioned mapping revision, `fixture-` source prefix, canonical UTC observation and receipt times, and native quality. Missing, conflicting, invalid-quality and expired readings remain withheld (`null`), never zero or normal, and are never substituted by [simulation](simulation.md).
 
