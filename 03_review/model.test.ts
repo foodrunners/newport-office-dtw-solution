@@ -31,8 +31,16 @@ test("45 storeys reach the published roof; the upper office plates step back", (
   const east = (n: number) => Math.max(...plate(n).map((p) => p[0]));
   assert.ok(east(8) > east(9));
 });
+test("L8 has two independently selectable air handlers while retaining the legacy draft keys",()=>{
+  const ids=new Set(assets.map(a=>a.id));
+  for(const floor of [8,9])for(const tag of ['AHU','DB','IAQ']) assert.ok(ids.has(`L0${floor}-${tag}`));
+  const handlers=assets.filter(a=>a.level===8 && a.tag.startsWith('AHU'));
+  assert.equal(handlers.length,2);
+  assert.ok(handlers.some(a=>a.z<0) && handlers.some(a=>a.z>0));
+});
+
 test("every illustrative asset anchor lies inside the correct conceptual plate", () => {
-  assert.equal(new Set(assets.map((a) => a.id)).size, 6);
+  assert.equal(new Set(assets.map((a) => a.id)).size, assets.length);
   for (const { level, x, z } of assets) {
     assert.ok(contains(plate(level), x, z));
   }

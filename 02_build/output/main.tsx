@@ -1,15 +1,19 @@
 import { Component, type ReactNode, useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { Box, Map as MapIcon, ChartNoAxesCombined, Wallet, Layers3 } from "lucide-react";
+import { Box, Map as MapIcon, ChartNoAxesCombined, Wallet, Layers3, Network, Activity } from "lucide-react";
 import "@fontsource-variable/dm-sans/index.css";
 import "./style.css";
 import { Building } from "./building";
+import { Systems } from './systems';
+import { Playback } from "./playback";
 import { Site } from "./site";
 import { Green } from "./green";
 import { Planner } from "./planner";
 import { assets, floors } from "./assets";
 const pages = [
   ["building", "Building", Box],
+  ['systems','M&E',Network],
+  ["simulation", "Simulation", Activity],
   ["site", "Site map", MapIcon],
   ["green", "Green Mark", ChartNoAxesCombined],
   ["cost", "Cost plan", Wallet],
@@ -40,7 +44,7 @@ function App() {
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
-  const [route, sub, item] = hash.slice(1).split("/");
+  const [route, sub, item,device,mode] = hash.slice(1).split("/");
   const section = pages.find((p) => p[0] === route)?.[0] ?? "building";
   const floor = floors.includes(Number(sub)) ? Number(sub) : 0;
   return (
@@ -74,7 +78,11 @@ function App() {
         </div>
       </header>
       <Boundary key={section}>
-        {section === "site" ? (
+        {section === "simulation" ? (
+          <Playback key={hash} initial={[sub, item, device, mode]} />
+        ) : section==='systems'?(
+          <Systems layerId={sub} zoneId={item} deviceId={device} cutaway={mode==='3d'}/>
+        ):section === "site" ? (
           <Site stop={sub} />
         ) : section === "green" ? (
           <Green />

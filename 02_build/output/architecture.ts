@@ -1,5 +1,5 @@
 import district from "../../01_evidence/output/district.json" with { type: "json" };
-import { equipment } from "./assets.ts";
+import { assets } from "./assets.ts";
 import type { Kit } from "./model.ts";
 import { plate, soften, roofBase, type Ring } from "./plans.ts";
 import { curtainWall, guard, stone, bronze, frame, water } from "./facade.ts";
@@ -8,7 +8,7 @@ const { shaft } = district;
 
 // Separate platforms actually occupy the end of the preceding storey's wing.
 // Control vertices are approximate, not the extents of leasable space.
-const terraces: Record<number, Ring> = {
+export const terraces: Record<number, Ring> = {
   4: [
     [38, -24],
     [40, -27.3],
@@ -394,8 +394,8 @@ function floor(k: Kit, overlay: Kit, n: number) {
   const x = n === 8 ? 0 : -5;
   k.box(x, 1.36, 6.74, 7, 2.72, 3.35, frame, 0.06);
   k.box(x, 2.73, 6.74, 6.5, 0.08, 2.84, 0xc2cfd0, 0.06);
-  for (const e of equipment) {
-    const w = e.tag === "AHU" ? 5 : 2;
+  for (const e of assets.filter(item=>item.level===n)) {
+    const w = e.tag.startsWith("AHU") ? 5 : 2;
     overlay.box(e.x, 2.04, e.z, w, 2.1, 2.3, e.color);
     for (let i = 0; i < 5; i++)
       overlay.box(e.x + w * (i - 2) * 0.16, 3.14, e.z, 0.12, 0.1, 1.75, 0xecffff);

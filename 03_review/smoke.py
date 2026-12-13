@@ -50,7 +50,7 @@ with sync_playwright() as pw:
     viewpoint('Plan')
     assert not page.locator('.pin:visible').count()
     viewpoint('3D')
-    assert page.locator('.pin:visible').count()==3
+    assert page.locator('.pin:visible').count()==4
     assert page.locator('canvas').count()==1, 'Stale whole-building canvas after floor selection'
     go('Air handling unit')
     shows('Plan a cost')

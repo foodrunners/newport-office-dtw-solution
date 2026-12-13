@@ -871,6 +871,7 @@ select {
   }
 }
 @media (max-width: 900px) {
+  header nav a {padding-inline:6px;gap:5px}
   .status {
     display: none;
   }
@@ -1045,6 +1046,21 @@ select {
   .subhead {
     margin-top: 18px;
   }
+}
+@media (min-width: 761px) and (max-width: 1240px) {
+  header { gap: 2vw; }
+  .brand small { display: none; }
+  nav a { padding-inline: 8px; white-space: nowrap; }
+}
+@media (min-width: 761px) and (max-width: 965px) {
+  .status { display: none; }
+}
+@media (max-width: 480px) {
+  :root { --nav: 138px; }
+  header { grid-template-rows: 50px 88px; padding: 0 8px; }
+  nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+  header nav a { flex-direction: row; font-size: 12px; padding: 0 2px; }
+  header nav a svg { width: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pick {

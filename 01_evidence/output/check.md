@@ -1,6 +1,10 @@
 pass
 # Evidence gate · local concept only
 
+Level 8 simulation: [contract](simulation.md) cleared for a synthetic experiment against the reviewed service layout. The identifiers and roles come from the proposed point schedule; the clock, loads, coefficients and faults are explicit assumptions. No calibration, operating, metering or savings claim is supported.
+
+Level 8 services: [brochure and bare plan review](level-8-services.md) passed for an illustrative layout. Checked the source PDF specifications, including district chilled water and two AHUs on L8. No assumption of an on-site chiller, actual metering topology, BMS access, controls or commissioning. Zone boundaries, ownership, local asset tags and points are proposals.
+
 Architecture increment: passed for a comparative study. Checked the L2–9 bare plans, L1 access plan, garden locators and roof against the illustrations; recorded the L9 NLA discrepancy and registration assumptions in [architecture](architecture.md). Separate [planning research](planning-and-transport.md) distinguishes intended charts and documented feeds from data in hand. No private model, cost ledger or live feed supplied. Source IDs and URLs resolve in the working ledger.
 
 CDL programme and height checked against the press release, L8 and L9 against the public plans, and the two dashboard groups against BCA R1 pp. 16–17. Citation ledger verification passed. The map uses the commercial building way, not the conflicting postal metadata. Only approximate geometry, explicitly hypothetical equipment, an unconnected requirements view and user-entered costs are cleared. No as-built, transport-service, operating, certification or control claim.

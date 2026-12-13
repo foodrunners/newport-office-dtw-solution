@@ -6,7 +6,21 @@ A local design study for an office facilities planner. Start with the building, 
 
 Choose **Podium** to look back along the planted Anson steps. Use **Sky gardens** and rotate to compare the projecting balconies with recessed gardens. **Roof** removes the screened cover; **Whole** restores it. Isolate **Level 8** or **Level 9**, then select **Plan** to hide the illustrative equipment and examine the canopy below the void. **3D** restores the equipment layer. The dimensions are not surveyed. The [reconstruction notes](01_evidence/output/architecture.md) link to the public plans and explain the approximations.
 
-The next discussion is the M&E layout and ownership boundary, followed by system-by-system simulation. [Cost planning and transport research](01_evidence/output/planning-and-transport.md) covers charts, inputs, LTA timing coverage and animation limits for later phases. These are proposals, not active feeds.
+## Review the Level 8 services
+
+Select **M&E**, or **Trace Level 8 services** from a Level 8 asset. Pick a zone in the plan or below the drawing. **Fit route** isolates that path. **3D cutaway** lifts the selected branch above the architectural model; use the equipment list to inspect it. The north-up **Floor plan** works without WebGL. Copy the URL to return to a zone, system, device and view.
+
+- **Cooling:** compare NW and NE, then SW and SE. Each pair shares an air handler in the proposed layout. District chilled water and the two AHUs are in the brochure. The interface, pump, coil connections, terminals and zone boundaries are hypotheses. There is no assumed tenant chiller.
+- **Electrical:** trace the lighting relay, local switch signal and independent sockets. The proposed mechanical feeder bypasses the tenant meter.
+- **BMS:** select a sensor or air handler to compare readings, command echoes and response proofs. **Export point list** saves an all-zone CSV with proposed point IDs, roles and units, not readings. **Plan a cost** is available for registered assets. The original `L08-AHU` draft key is retained for the south study branch; check older generic estimates before using them as south-specific costs.
+
+See the [specifications and assumptions](01_evidence/output/level-8-services.md). No equipment is connected. [Cost planning and transport research](01_evidence/output/planning-and-transport.md) covers charts, inputs, LTA timing coverage and animation limits for later phases.
+
+## Try the Level 8 simulation
+
+Select **Simulation** → **South fan failure** at **11:00**. Compare SE and SW, then try **SE damper restricted**. Under **Trend** select **Delivered airflow**. Only SE is restricted in the second experiment. Now choose **Controller outage**. Missing observations leave a gap, not a zero. Use **09:30**, **11:00** and **12:30** to compare before, during and after each event, or play the day from the slider. Click a zone to inspect it; changing the selection does not move the fault.
+
+This is a scenario exercise, not current building performance. See the [simulation contract](01_evidence/output/simulation.md) for assumptions. **Export day CSV** creates a separate timestamped simulation dataset, not an upload or an actual cost. Copy the URL to reopen a scenario, zone, time and trend. For example: `#simulation/fan/SE/660/flow`.
 
 ## Run
 
@@ -28,6 +42,8 @@ The planner stores **drafts only** in browser local storage. Each entry is an am
 
 ```sh
 uv run --with playwright python 03_review/smoke.py
+uv run --with playwright python 03_review/services_smoke.py
+uv run --with playwright python 03_review/simulation_smoke.py
 python -I _tools/links.py
 ```
 

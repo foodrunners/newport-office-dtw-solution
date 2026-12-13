@@ -70,6 +70,7 @@ function Overview() {
       <p className="muted">
         Choose a floor, then Plan to compare the two office wings without equipment.
       </p>
+      <a href="#systems/cooling/SE" className="inline service-link">Explore Level 8 M&E <ArrowUpRight size={16}/></a>
       {floors.map((n) => (
         <a className="pick floor" key={n} href={`#building/${n}`}>
           <svg viewBox="-64 -36 96 72" aria-hidden="true">
@@ -135,13 +136,14 @@ function Detail({ level, active }: { level: number; active?: string }) {
       </p>
       <div className="alert">
         <Info size={17} />
-        Illustrative equipment. No BMS connected.
+        {level===8?'Proposed layout. No BMS connected.':'Partial study only. One of two specified AHUs shown. No BMS connected.'}
       </div>
+      {level===8 && <a className="inline service-link" href={selected?`#systems/${selected.tag==='DB'?'power':selected.tag==='IAQ'?'bms':'cooling'}/${selected.tag==='AHU-N'?'NE':'SE'}/${selected.id}`:'#systems/cooling/SE'}>Trace Level 8 services <ArrowUpRight size={16}/></a>}
       <h3>Mechanical & electrical</h3>
       {assets
         .filter((a) => a.level === level)
         .map((a) => {
-          const Icon = a.tag === "AHU" ? Fan : a.tag === "DB" ? Zap : Wind;
+          const Icon = a.tag.startsWith("AHU") ? Fan : a.tag === "DB" ? Zap : Wind;
           return (
             <a
               key={a.id}
@@ -151,7 +153,7 @@ function Detail({ level, active }: { level: number; active?: string }) {
               <Icon color={`#${a.color.toString(16).padStart(6, "0")}`} />
               <span>
                 <b>{a.name}</b>
-                <small>{a.id}</small>
+                <small>{a.id}{a.label==='AHU-S'?' · South':''}</small>
               </span>
               <ChevronRight />
             </a>

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import district from "../../01_evidence/output/district.json" with { type: "json" };
 import { drawArchitecture } from "./architecture.ts";
 import { roofBase, type Ring } from "./plans.ts";
+import {lines, type Trace} from './services.ts';
 export { plate } from "./plans.ts";
 const { podium } = district;
 
@@ -137,6 +138,46 @@ function kit(root: THREE.Group) {
   return { root, box, slab, edge, strip, along, tree, garden, scaled, random, city, finish, top };
 }
 export type Kit = ReturnType<typeof kit>;
+
+// A removable exploded overlay. Heights and section sizes separate systems
+// visually; they are not clearance, clash detection or fabrication data.
+export function serviceGroup(t:Trace,selected:string){
+  const group=new THREE.Group();
+  const k=kit(group);
+  const color=(hex:string)=>Number.parseInt(hex.slice(1),16);
+  const accent=t.layer==='cooling'?0x007469:t.layer==='power'?0xae5215:0x6345a7;
+  const zone=k.slab(t.zone.area,0.02,0.04,accent,`zone-${t.zone.id}`);
+  zone.material.transparent=true;
+  zone.material.opacity=0.2;
+  k.edge(t.zone.area,0.085,0.05,0.12,accent);
+  for(const r of t.runs){
+    const branch=new THREE.Group();
+    branch.name=`${r.from}/${r.to}`;
+    group.add(branch);
+    const b=kit(branch),air=r.kind==='air',signal=r.kind==='data'||r.kind==='local';
+    const y=air?4.7:signal?5.2:4;
+    const dashed=signal || r.kind==='return';
+    for(let i=1;i<r.path.length;i++){
+      const a=r.path[i-1],end=r.path[i];
+      const parts=dashed?Math.ceil(Math.hypot(end[0]-a[0],end[1]-a[1])/(signal?1.2:1.9)):1;
+      const at=(j:number)=>a.map((v,index)=>v+(end[index]-v)*j/parts);
+      for(let j=0;j<parts;j++)b.strip(at(j),at(j+(dashed?0.64:1)),y,air?0.65:0.3,air?1.1:0.43,color(lines[r.kind][1]));
+    }
+    b.finish();
+  }
+  for(const d of [...t.steps,...t.branches]){
+    if(!d.location)continue;
+    const [x,z]=d.location;
+    const ahu=d.tag.startsWith('AHU'), width=ahu?5:2.2,depth=ahu?2.65:1.9;
+    const p=[[x-width/2,z-depth/2],[x+width/2,z-depth/2],[x+width/2,z+depth/2],[x-width/2,z+depth/2]];
+    k.slab(p,3.45,1.5,d.id===selected?0xf3a839:accent,d.id);
+    k.box(x,5.03,z,width-0.2,0.17,depth-0.2,0xf7fbf8);
+    for(let i=-2;i<=2;i++)k.box(x+width*i/6,5.15,z,0.13,0.14,depth*0.72,accent);
+    if(selected===d.id)k.edge(k.scaled(p,1.35,x,z),4.92,0.14,0.19,0xf3a839);
+  }
+  k.finish();
+  return group;
+}
 
 export function buildModel(level: number) {
   const root = new THREE.Group();

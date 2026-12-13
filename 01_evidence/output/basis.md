@@ -4,6 +4,10 @@ Scope: a local review of the full massing, office Levels 8 and 9, M&E candidates
 
 ## Model and map
 
+The [simulation contract](simulation.md) uses the reviewed Level 8 layout as a scenario boundary. Its generated records are neither BMS evidence nor cost-planning actuals.
+
+For the [Level 8 services study](level-8-services.md), use the brochure's district cooling and AHU count as the published design basis. Keep the proposed distribution paths and monitoring points separate from those facts.
+
 Use the [architectural reconstruction notes](architecture.md) for plan registration and level-specific changes. See the [cost and transport findings](planning-and-transport.md) for proposed later phases, not implemented services.
 
 CDL describes Newport Plaza as a 215 m, 45-storey mixed-use development: F&B at L1, Newport Tower offices L2–9, branded serviced apartments L10–22 and residences L23–45.[6][4] The address on the supplied site is 80 Anson Road; the OpenStreetMap commercial way instead carries number 82. Do not use a postal match to locate equipment.[1][3][10]

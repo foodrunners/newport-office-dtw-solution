@@ -1,5 +1,16 @@
 pass
-# Review · architecture increment
+# Review · Level 8 simulation
+
+- Tested `dist/index.html` as a local file. `npm run check` passed (24 Node tests), and the architecture, M&E and simulation Chrome walkthroughs passed without browser errors. No runtime network requests in the simulation walkthrough. Tested play/pause, keyboard stepping, reload, navigation back to the M&E path, seven viewport widths from 320 to 1280 and a 1440 px desktop. Inspected the phone and desktop captures. The route-fit calculation now includes its zone stamp.
+- Checked all seven downloadable CSVs against the same 45 proposed IDs at 193 instants per case. A separate run with WebGL disabled exported 60,795 records in total. During controller loss the chart omits the reference across affected trends, marks the gap and does not connect samples across it. The independent thermal counter remains visible. Recovered readings preserve the system history.
+- At 11:00 SGT, SE / SW delivered air (L/s) was 1,021 / 945 in the reference, 180 / 945 for the restricted terminal and 0 / 0 for a failed fan despite a continuing request. The outage returned **missing**, not zero. These are deterministic [scenario results](../../01_evidence/output/simulation.md), not plant evidence. Confirm occupancy assumptions, metering and fault scenarios before using this exercise for further analysis.
+
+## Level 8 services
+
+- Both Playwright suites passed against the saved standalone build. Reviewed the cooling drawing and phone route close-up. The inspector scrolls separately on desktop. The earlier zone-stamp crop was corrected and regression-tested in the simulation increment.
+- Tested the point-list export (45 proposed definitions), fan request versus proof, zone and layer changes, keyboard selection, 3D, disabled WebGL, cost links and responsive widths. The user accepted the illustrative layout for the next study, not as evidence of actual equipment.
+
+## Architecture increment
 
 - `npm run check`: 12 tests passed. Three.js ray checks cover the public-space void, separate terraces and recessed canopy, corner garden cutouts, height bounds and louvre end bearing. These verify the model, not engineering adequacy.
 - `03_review/smoke.py`: local HTML in disposable Chrome. Switched all architectural views, reset to Whole, isolated L8, hid equipment in Plan, restored 3D on a different asset selection and exercised the cost, readiness, map and mobile L9 paths. No console errors. Visually checked the desktop model, podium, sky gardens, exposed roof, plan and phone captures.

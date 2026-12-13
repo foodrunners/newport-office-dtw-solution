@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
 import { RotateCcw, RotateCw, Plus, Minus, Scan, ChevronRight } from "lucide-react";
-import { buildModel, top } from "./model";
+import { buildModel, serviceGroup, top } from "./model";
+import type { Trace } from './services';
 import { assets } from "./assets";
 import d from "../../01_evidence/output/district.json" with { type: "json" };
 
@@ -18,7 +19,16 @@ type View = keyof typeof views;
 const buildingViews: View[] = ["Whole", "Podium", "Sky gardens", "Roof"];
 const floorViews: View[] = ["3D", "Plan"];
 
-function create(canvas: HTMLCanvasElement, level: number) {
+function release(obj:T.Object3D){
+  obj.traverse((m) => {
+    if (m instanceof T.Mesh) {
+      m.geometry.dispose();
+      m.material.dispose();
+      if (m instanceof T.InstancedMesh) m.dispose();
+    }
+  });
+}
+function create(canvas: HTMLCanvasElement, level: number,cutaway:boolean) {
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: true });
   if (!gl) return null;
   const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: true, alpha: true });
@@ -73,6 +83,7 @@ function create(canvas: HTMLCanvasElement, level: number) {
     tilt = 0,
     zoom = 1;
   const overlay = model.getObjectByName(level ? "equipment" : "crown");
+  let circuits:T.Group|undefined;
   function focus(view: View) {
     mode = view;
     const [x, y, z, bearing, elevation] = views[mode];
@@ -80,7 +91,7 @@ function create(canvas: HTMLCanvasElement, level: number) {
     angle = bearing;
     tilt = elevation;
     zoom = 1;
-    const visible = mode !== "Plan" && mode !== "Roof";
+    const visible = !cutaway && mode !== "Plan" && mode !== "Roof";
     if (overlay && overlay.visible !== visible) {
       overlay.visible = visible;
       renderer.shadowMap.needsUpdate = true;
@@ -91,10 +102,11 @@ function create(canvas: HTMLCanvasElement, level: number) {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (w === 0 || h === 0) return;
-    const head = w <= 930 ? 105 : 79,
-      foot = h < 520 ? 74 : 98;
-    const unit =
-      Math.max((views[mode][6] * h) / Math.max(160, h - head - foot), (views[mode][5] * h) / w) / zoom;
+    const head = cutaway?34:w <= 930 ? 105 : 79,
+      foot = cutaway?54:h < 520 ? 74 : 98;
+    const fitWidth = cutaway ? 92 : views[mode][5];
+    const fitHeight = cutaway ? 60 : views[mode][6];
+    const unit = Math.max((fitHeight * h) / Math.max(160, h - head - foot), (fitWidth * h) / w) / zoom;
     cam.top = unit * (0.5 + (head - foot) / (2 * h));
     cam.bottom = cam.top - unit;
     cam.right = (unit * w) / h / 2;
@@ -109,6 +121,7 @@ function create(canvas: HTMLCanvasElement, level: number) {
       compass.style.transform = `rotate(${Math.atan2(north.x, north.y)}rad)`;
     }
     for (const node of nodes) {
+      if(!node.dataset.anchor)continue;
       const p = new T.Vector3()
         .fromArray((node.dataset.anchor ?? "").split(",").map(Number))
         .project(cam);
@@ -152,22 +165,24 @@ function create(canvas: HTMLCanvasElement, level: number) {
   return {
     adjust,
     focus,
+    showServices(t:Trace,id:string){
+      if(circuits){scene.remove(circuits);release(circuits)}
+      circuits=serviceGroup(t,id);
+      scene.add(circuits);
+      paint();
+    },
     dispose() {
       observer.disconnect();
       canvas.onwheel = canvas.onpointerdown = canvas.onpointermove = canvas.onlostpointercapture = null;
-      scene.traverse((m) => {
-        if (m instanceof T.Mesh) {
-          m.geometry.dispose();
-          m.material.dispose();
-          if (m instanceof T.InstancedMesh) m.dispose();
-        }
-      });
+      release(scene);
       light.shadow.dispose();
       renderer.dispose();
     },
   };
 }
-export function Viewer({ level, active }: { level: number; active?: string }) {
+export function Viewer({ level, active,services }: { level: number; active?: string;services?:Trace }) {
+  const cutaway=Boolean(services);
+  const chosen=services && [...services.steps,...services.branches].find(d=>d.id===active);
   const ref = useRef<HTMLCanvasElement>(null),
     api = useRef<ReturnType<typeof create>>(null);
   const [fallback, setFallback] = useState(false);
@@ -191,7 +206,7 @@ export function Viewer({ level, active }: { level: number; active?: string }) {
     const lost = () => setFallback(true);
     el.addEventListener("webglcontextlost", lost);
     try {
-      api.current = create(el, level);
+      api.current = create(el, level,cutaway);
       setFallback(!api.current);
     } catch {
       lost();
@@ -200,14 +215,17 @@ export function Viewer({ level, active }: { level: number; active?: string }) {
       el.removeEventListener("webglcontextlost", lost);
       api.current?.dispose();
     };
-  }, [level]);
+  }, [level,cutaway]);
+  useEffect(()=>{
+    if(services && active)api.current?.showServices(services,active);
+  },[services,active]);
   return (
     <div className={`view viewer ${level ? "isolated" : ""}`} data-view={mode}>
       <canvas
         ref={ref}
-        aria-label={level ? `Level ${level} conceptual floor` : "Newport Plaza 3D concept"}
+        aria-label={services?`Level 8 ${services.zone.name} ${services.layer} cutaway`: level ? `Level ${level} conceptual floor` : "Newport Plaza 3D concept"}
       />
-      <div className="viewtitle">
+      {!cutaway && <div className="viewtitle">
         <p className="kicker">{level ? "Office plate" : "Tanjong Pagar · Singapore"}</p>
         <h2>
           {level
@@ -220,23 +238,23 @@ export function Viewer({ level, active }: { level: number; active?: string }) {
                   ? "Residential gardens"
                   : "Newport Plaza"}
         </h2>
-      </div>
+      </div>}
       {!fallback ? (
         <>
-          <fieldset className="viewpoints" aria-label="Architectural views">
+          {!cutaway && <fieldset className="viewpoints" aria-label="Architectural views">
             {(level ? floorViews : buildingViews).map((name) => (
               <button type="button" key={name} aria-pressed={name === mode} onClick={() => focus(name)}>
                 {name}
               </button>
             ))}
-          </fieldset>
+          </fieldset>}
           <div className="compass">
             <i>
               <b>N</b>
               <span />
             </i>
           </div>
-          {level ? (
+          {cutaway?<span className="pin service-pin" hidden={!chosen?.location} data-anchor={chosen?.location?`${chosen.location[0]},5.2,${chosen.location[1]}`:''}>{chosen?.tag}</span>:level ? (
             assets
               .filter((a) => a.level === level)
               .map((a) => (
@@ -246,7 +264,7 @@ export function Viewer({ level, active }: { level: number; active?: string }) {
                   className={`pin ${active === a.id ? "active" : ""}`}
                   data-anchor={[a.x, 3.25, a.z].join(",")}
                 >
-                  {a.tag}
+                  {a.label}
                 </a>
               ))
           ) : (
@@ -280,11 +298,11 @@ export function Viewer({ level, active }: { level: number; active?: string }) {
         </>
       ) : (
         <div className="fallback">
-          <svg viewBox="-70 -50 140 100" role="img" aria-label="Site footprints">
+          {cutaway?'WebGL 2 unavailable · Choose Floor plan to trace services.':<><svg viewBox="-70 -50 140 100" role="img" aria-label="Site footprints">
             <polygon points={d.podium.map((p) => p.join(",")).join(" ")} fill="#abc9cc" />
             <polygon points={d.shaft.map((p) => p.join(",")).join(" ")} fill="#24626a" />
           </svg>
-          WebGL 2 unavailable · Site outlines only
+          WebGL 2 unavailable · Site outlines only</>}
         </div>
       )}
       <div className="credit">

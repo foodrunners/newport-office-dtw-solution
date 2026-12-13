@@ -1,5 +1,13 @@
 pass
-# Build gate · architectural study
+# Build gate · Level 8 simulation
+
+`npm run check` passed on Node 22.23.1, including strict TypeScript, 24 Node tests and the single-file Vite build. The simulation reuses the proposed point schedule without amending its definitions or writing to any shared system. No new dependencies.
+
+## Level 8 service study
+
+`npm run check` on Node 22.23.1 passed: Biome, strict TypeScript, 20 Node tests and standalone Vite build. The service tests cover shared assets, cooling, electrical branches, observation roles, zone geometry, path clearance at labels and the removable cutaway. No new dependencies or network integration. As before, Vite ignores two Lucide client directives.
+
+## Architectural study
 
 The architecture increment passed `npm run check` on Node 22.23.1: Biome, strict TypeScript, all 12 Node tests and Vite standalone build. The same Lucide warnings remain. No new package dependency. `dist/index.html` remains a generated artifact.
 
