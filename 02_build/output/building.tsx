@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { ZoneTrends, Readiness, type StudyControl } from "./building-trends";
+import { ZoneInvestigation } from "./building-investigation";
 import { ZoneHistorian } from "./building-historian";
 import {
   ArrowLeft,
@@ -296,6 +297,7 @@ export function Building({
               electrical={layer === "power" || active === "L08-DB"}
               overview={!level}
             />
+            <ZoneInvestigation study={study} setStudy={setStudy} zone={zone} />
             <ZoneHistorian zone={zone} deviceId={device?.id ?? active} />
           </>
         )}

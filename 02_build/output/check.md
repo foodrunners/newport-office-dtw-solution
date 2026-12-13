@@ -1,5 +1,9 @@
 pass
-# Build gate · unified BIM / GIS graph & synthetic IFC crosswalk
+# Build gate · operational investigation & read-only synthetic maintenance log
+
+`npm run check` passed on Node 22.23.1: 68 files linted cleanly with Biome, strict TypeScript, 69/69 Node tests and the standalone Vite single-file build (`dist/index.html`). No new npm dependencies. Adds pure diagnostic engine and read-only synthetic maintenance log validator (`investigation.ts`), read-only `GET /api/v1/investigation/maintenance` loopback endpoint rejecting POST/PUT/PATCH/DELETE with 405 (`local.ts`), Building operational investigation panel (`building-investigation.tsx`) with text-first status badges and preset comparisons, and `#review/investigation` drill-down (`review-investigation.tsx`) connecting exception → evidence → trend → equipment served with offline/loopback outage retry and synthetic JSON export. Directional airflow arrows remain independent. Vite still ignores two Lucide `use client` directives.
+
+## Unified BIM / GIS graph & synthetic IFC crosswalk
 
 `npm run check` passed on Node 22.23.1: 64 files linted cleanly with Biome, strict TypeScript, 64/64 Node tests and the standalone Vite single-file build (`dist/index.html`). No new npm dependencies. Extends `register.ts` with canonical `site → level → zone → service → device → point` vocabulary, function classification, `searchRegister()` and connected service-chain edges; adds fail-closed geometry validation (`geometry-validation.ts`), reviewable synthetic IFC crosswalk with conflict withholding and GlobalId guardrail (`ifc-crosswalk.ts`), read-only `/api/v1/bim-gis/summary` (`local.ts`), Site device context (`#site/device/<id>` in `site.tsx`), and select-once return links across Building, Floor plan, Service register, Site map, Zone trends and Historian. Vite still ignores two Lucide `use client` directives.
 

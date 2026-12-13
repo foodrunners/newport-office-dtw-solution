@@ -1,5 +1,9 @@
 pass
-# Evidence gate · unified BIM / GIS graph & synthetic IFC crosswalk
+# Evidence gate · operational investigation & read-only synthetic maintenance log
+
+Pass for deterministic operational investigation against the reviewed [Level 8 simulation](simulation.md), proposed [service paths](level-8-services.md) and a read-only synthetic maintenance log (`SYNTH-WO-` study records) only. Separates fan run proof (`FAN_RUN`) from command echo (`FAN_REQ`), local zone restrictions (`VAV-SE`, `RLY-SE`) from shared air-handler (`L08-AHU`) or common chilled-water (`CHW`) faults, and controller observation outages (`DDC.COMMS = Lost`, `quality = "missing"`) from scheduled unoccupied inactivity (`DDC.COMMS = Available`, `quality = "inactive"`). Findings are explicitly stamped `provenance: "simulated-study"`, `liveAlarmState: false`, `autoDispatch: false`, `acknowledgementEnabled: false`, remain independent of directional airflow arrows and real BMS alarms, and never imply live plant status or CMMS write access.
+
+## Unified BIM / GIS graph & synthetic IFC crosswalk
 
 Pass for a unified study vocabulary (`site → level → zone → service → device → point`), function search, connected service-chain navigation, geometry validation and a small reviewable synthetic IFC crosswalk only. Derives all 41 device records, 45 proposed points and upstream/downstream edges from the reviewed [service paths](level-8-services.md) and [site extract](../../_tools/district.py). Explicitly validates Singapore origin, `+east/+lon` and `+south/-lat` axes, Level 8 plate containment (35 mapped devices) and omitted geometry for off-floor plant (6 unmapped devices). Crosswalk entries use `SYNTHETIC-IFC-` placeholder references with `approvedPlacement: false`; absent mappings and revision conflicts fail closed without inventing real IFC GlobalIds, claiming complete IFC support, or implying surveyed positions.
 

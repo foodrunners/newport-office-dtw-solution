@@ -708,3 +708,204 @@
   color: var(--muted);
   font-size: 12px;
 }
+.b-inv {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 17px;
+  min-width: 0;
+}
+.b-inv h2 {
+  font-size: 19px;
+}
+.b-inv-provenance {
+  color: #5d3d14;
+  background: #faecd8;
+  padding: 4px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.b-inv-presets {
+  border: 0;
+  padding: 0;
+  margin: 10px 0;
+  min-width: 0;
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.b-inv .b-inv-presets button {
+  background: #eef4f6;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 620;
+  min-height: 34px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.b-inv .b-inv-presets button[aria-pressed="true"] {
+  background: var(--sea);
+  border-color: var(--sea);
+  color: white;
+}
+.b-inv-card {
+  background: #f6fafb;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--sea);
+  border-radius: 7px;
+  padding: 10px 11px;
+  margin-bottom: 10px;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.b-inv-card[data-inv-category="fan-proof-mismatch"],
+.b-inv-card[data-inv-category="shared-fault"],
+.b-inv-card[data-inv-category="zone-fault"] {
+  border-left-color: #9c3424;
+  background: #fdf4f2;
+}
+.b-inv-card[data-inv-category="observation-outage"],
+.b-inv-card[data-inv-category="zone-load"] {
+  border-left-color: #9c5a18;
+  background: #fdf8f0;
+}
+.b-inv-card[data-inv-category="scheduled-inactivity"] {
+  border-left-color: #5b7482;
+  background: #f4f7f9;
+}
+.b-inv-badge {
+  display: inline-block;
+  width: fit-content;
+  font-size: 11px;
+  font-weight: 720;
+  letter-spacing: 0.02em;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: white;
+}
+.b-inv-card h3 {
+  font-size: 14px;
+  margin: 0;
+}
+.b-inv-summary,
+.b-inv-meta,
+.b-inv-focus-note {
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0;
+}
+.b-inv-meta {
+  color: var(--muted);
+}
+.b-inv-focus-note {
+  background: #eef4f6;
+  border-radius: 5px;
+  padding: 5px 8px;
+}
+.b-inv-fans {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 9px;
+}
+.b-inv-fan-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 12px;
+  padding: 6px 8px;
+  background: #f6fafb;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.b-inv-fan-row[data-proof-status="command-without-proof"],
+.b-inv-fan-row[data-proof-status="proof-without-command"] {
+  background: #fdf3f1;
+  border-color: #e2b5ac;
+  color: #6a2117;
+}
+.b-inv-fan-row[data-proof-status="missing"] {
+  background: #fdf8f0;
+  border-color: #e3c89c;
+  color: #714417;
+}
+.b-inv-zones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.b-inv-zone {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f6fafb;
+  font-size: 12px;
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.b-inv-zone[data-inv-zone-status="affected"] {
+  border-color: #d9a095;
+  background: #fdf3f1;
+}
+.b-inv-zone[data-inv-zone-status="missing"] {
+  border-color: #e3c89c;
+  background: #fdf8f0;
+}
+.b-inv-zone[data-inv-zone-status="inactive"] {
+  background: #f2f5f7;
+  color: var(--muted);
+}
+.b-inv-zone strong {
+  font-size: 11px;
+}
+.b-inv-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+}
+.b-inv-maint {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.b-inv .b-inv-maint summary {
+  font-weight: 640;
+  cursor: pointer;
+  color: var(--sea);
+}
+.b-inv-maint ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  gap: 8px;
+}
+.b-inv-maint li {
+  background: #f6fafb;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 9px;
+}
+.b-inv-maint li p {
+  margin: 4px 0 0;
+  line-height: 1.4;
+}
+.b-inv .b-detail {
+  margin-top: 10px;
+}
+.b-inv .b-detail > span {
+  color: var(--muted);
+  font-size: 12px;
+}

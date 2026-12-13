@@ -114,3 +114,31 @@ test("loopback exposes read-only BIM/GIS geometry validation and synthetic IFC c
   assert.equal((await fetch(api, { method: "POST" })).status, 405);
   assert.equal((await fetch(api, { headers: { Origin: "https://example.org" } })).status, 403);
 });
+
+test("loopback exposes read-only synthetic maintenance history and rejects write/dispatch/ack methods", async (t) => {
+  const { maintenanceSummary } = await import("../02_build/output/investigation.ts");
+  const { server, url } = await start("<head></head><body>test</body>");
+  t.after(() => {
+    server.close();
+  });
+
+  const api = `${url}api/v1/investigation/maintenance`;
+  const res = await fetch(api);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  const body = (await res.json()) as {
+    schema: string;
+    readOnly: boolean;
+    autoDispatch: boolean;
+    acknowledgementEnabled: boolean;
+  };
+  assert.equal(body.schema, "newport.maintenance-log.v1");
+  assert.equal(body.readOnly, true);
+  assert.equal(body.autoDispatch, false);
+  assert.equal(body.acknowledgementEnabled, false);
+  assert.deepEqual(body, maintenanceSummary());
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    assert.equal((await fetch(api, { method })).status, 405);
+  }
+  assert.equal((await fetch(api, { headers: { Origin: "https://example.org" } })).status, 403);
+});

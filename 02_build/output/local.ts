@@ -10,6 +10,7 @@ import {
 import { openHistorianStore, type OpenStoreOptions } from "./historian-store.ts";
 import { validateRegisterGeometry } from "./geometry-validation.ts";
 import { ifcCrosswalkSummary } from "./ifc-crosswalk.ts";
+import { maintenanceSummary } from "./investigation.ts";
 import { parseCanonicalUtc } from "./observation.ts";
 import { register } from "./register.ts";
 
@@ -35,6 +36,7 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
     geometry: validateRegisterGeometry(register),
     ifcCrosswalk: ifcCrosswalkSummary(),
   });
+  const maintenanceSummaryJson = JSON.stringify(maintenanceSummary());
 
   const server = createServer((req, res) => {
     const host = `127.0.0.1:${req.socket.localPort}`;
@@ -73,6 +75,8 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
       send(200, "application/geo+json; charset=utf-8", geo);
     } else if (url.pathname === "/api/v1/bim-gis/summary" && url.search === "") {
       send(200, "application/json; charset=utf-8", bimGisSummaryJson);
+    } else if (url.pathname === "/api/v1/investigation/maintenance" && url.search === "") {
+      send(200, "application/json; charset=utf-8", maintenanceSummaryJson);
     } else if (url.pathname === "/api/v1/historian/scenarios" && url.search === "") {
       send(200, "application/json; charset=utf-8", catalogJson);
     } else if (url.pathname === "/api/v1/historian/points") {
