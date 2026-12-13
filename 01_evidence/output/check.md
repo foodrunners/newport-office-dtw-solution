@@ -1,6 +1,8 @@
 pass
 # Evidence gate · local concept only
 
+[Read-only data proposal](live-data.md): the point schedule establishes a proposed SE carbon dioxide reading in ppm, not an installed sensor. Pass for offline fixture validation only. No signed mapping, source permissions, operational thresholds or real observations supplied.
+
 Building workspace: reuse the reviewed [basis](basis.md) without adding observations. Isolate existing model geometry only; L8/L9 equipment, L8 zone trends, building-level evidence gaps and district rail symbols have different scopes. The rail overlay is diagrammatic, not tunnel depth or a visitor route. No airport times or live feeds are cleared.
 
 MRT: [operator timetable and geometry review](mrt.md) passed for offline reference and illustrative movement. Inspected SMRT's rendered tables, LTA line and feed documentation, holiday dates and OSM stop membership. No authorised LTA export tested, live predictions, disruption status, surveyed paths or tracked trains.

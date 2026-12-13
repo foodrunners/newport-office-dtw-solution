@@ -1,5 +1,11 @@
 pass
-# Review · Building workspace
+# Review · Read-only observation study
+
+- The nine offline tests include malformed mappings, the fictional sensor range, out-of-order receipt, duplicate readings, conflicting values or quality, recovery and a later gap. The batch replay has no persistent state or live source.
+- The fixture tests reject the existing simulation frame and a simulated sample, unrecognised identities, unexpected fields, wrong units, invalid quality, unsafe clocks and readings at the expiry boundary. Missing data stays null; a delayed receipt cannot make an old value fresh. No real permission or source was tested.
+- `npm run check`, the link check and `03_review/building_smoke.py` passed. The HTML is byte-identical to the reviewed Building build; its desktop and phone findings below still apply. No UI or live integration is claimed. Obtain the operator's approval and reconcile a redacted historian extract before considering a connection.
+
+## Building workspace
 
 - `npm run check` passed (35 tests). All five offline Chrome walkthroughs passed against the rebuilt `dist/index.html`, as did the ICM link check. Checked the 45-level selector, same-canvas floor filtering, both MRT pins and playback, all 12 Level 8 zone/service paths, simulated zeros versus missing samples, detail links, fallback and narrow layouts.
 - Inspected the 1280 px overview and 320 px MRT captures. No major clipping seen; chart ticks, attribution and train symbols are small. Use the detail views for closer inspection. The rail animation is illustrative, the zone trends are simulated, and Green Mark shows evidence gaps rather than verified performance.

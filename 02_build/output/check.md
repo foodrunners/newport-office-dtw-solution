@@ -1,5 +1,9 @@
 pass
-# Build gate · Building workspace
+# Build gate · Read-only observation study
+
+`npm run check` passed: Biome, strict TypeScript, 44/44 tests and the single-file build. Nine fixture tests exercise one proposed CO₂ point without any I/O or simulation clock. This validator-only revision produced the same HTML as the Building revision. No upstream adapter, authentication or database.
+
+## Building workspace
 
 `npm run check` on Node 22.23.1: Biome (44 files), strict TypeScript, 35/35 Node tests and the single-file Vite build passed. Checked isolation of every level, four 3D train directions, zone chart gaps and simulated zeros. The existing Lucide directive warnings remain. No new packages, persistence or remote services. The floor selector changes the model in place; detail links retain the selected scope.
 
