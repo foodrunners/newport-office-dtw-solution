@@ -3,6 +3,7 @@ import data from "../../01_evidence/output/live-data.md?raw";
 import green from "../../01_evidence/output/green-mark-evidence.md?raw";
 import travel from "../../01_evidence/output/lta-changi.md?raw";
 import { replayFixture } from "./observation";
+import { HistorianDrilldown } from "./review-historian";
 import { Register } from "./service-register";
 import "./review.css";
 
@@ -65,7 +66,13 @@ function Note({ text }: { text: string }) {
   })}</>;
 }
 
-const sections = [["assets", "Service register"], ["data", "Reading quality"], ["green", "Green Mark"], ["travel", "Changi journey"]];
+const sections = [
+  ["assets", "Service register"],
+  ["historian", "Historian"],
+  ["data", "Reading quality"],
+  ["green", "Green Mark"],
+  ["travel", "Changi journey"],
+];
 export type Selection = { selected?: string; zone?: string; layer?: string };
 export function Review({ tab, ...selection }: Selection & { tab: string }) {
   const current = sections.some(([id]) => id === tab) ? tab : "assets";
@@ -74,7 +81,7 @@ export function Review({ tab, ...selection }: Selection & { tab: string }) {
       <a key={id} href={`#review/${id}`} aria-current={current === id ? "page" : undefined}>{title}</a>)}
     </div>
     <article>
-      {current === "assets" ? <Register {...selection} /> : <>
+      {current === "assets" ? <Register {...selection} /> : current === "historian" ? <HistorianDrilldown {...selection} /> : <>
         {current === "data" && <Replay />}
         <Note text={current === "data" ? data : current === "green" ? green : travel} />
         <a className="inline" href={current === "travel" ? "#site" : current === "green" ? "#green" : "#systems/bms/SE/L08-IAQ"}>

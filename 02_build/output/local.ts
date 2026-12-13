@@ -2,12 +2,32 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
+import {
+  mappingByPoint,
+  scenarioById,
+  type HistorianScenarioId,
+} from "./historian.ts";
+import { openHistorianStore, type OpenStoreOptions } from "./historian-store.ts";
+import { parseCanonicalUtc } from "./observation.ts";
 import { register } from "./register.ts";
 
+function parseClockParam(raw: string | null): number | undefined | null {
+  if (raw === null) return undefined;
+  if (/^\d{1,15}$/.test(raw)) {
+    const num = Number(raw);
+    return Number.isSafeInteger(num) ? num : null;
+  }
+  const parsed = parseCanonicalUtc(raw);
+  return parsed === undefined ? null : parsed;
+}
+
 // A fixed, public-study snapshot, not a general static file server or control gateway.
-export async function start(html: string) {
+export async function start(html: string, storeOptions?: OpenStoreOptions) {
+  const store = await openHistorianStore(storeOptions);
   const page = html.replace("<head>", '<head><meta name="newport-local" content="v1">');
   const geo = JSON.stringify(register);
+  const catalogJson = JSON.stringify(store.catalog());
+
   const server = createServer((req, res) => {
     const host = `127.0.0.1:${req.socket.localPort}`;
     res.setHeader("Cache-Control", "no-store");
@@ -16,14 +36,62 @@ export async function start(html: string) {
     res.setHeader("X-Frame-Options", "DENY");
     if (req.headers.host !== host || (req.headers.origin !== undefined && req.headers.origin !== `http://${host}`)) {
       res.writeHead(403).end();
-    } else if (req.method !== "GET" && req.method !== "HEAD") {
+      return;
+    }
+    if (req.method !== "GET" && req.method !== "HEAD") {
       res.writeHead(405, { Allow: "GET, HEAD" }).end();
-    } else if (req.url === "/" || req.url === "/index.html") {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(page);
-    } else if (req.url === "/api/v1/services.geojson") {
-      res.writeHead(200, { "Content-Type": "application/geo+json; charset=utf-8" }).end(geo);
+      return;
+    }
+    const send = (status: number, contentType?: string, body?: string) => {
+      if (contentType) {
+        res.writeHead(status, { "Content-Type": contentType });
+      } else {
+        res.writeHead(status);
+      }
+      res.end(req.method === "HEAD" ? undefined : body);
+    };
+
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", `http://${host}`);
+    } catch {
+      send(400);
+      return;
+    }
+
+    if (url.pathname === "/" || url.pathname === "/index.html") {
+      send(200, "text/html; charset=utf-8", page);
+    } else if (url.pathname === "/api/v1/services.geojson" && url.search === "") {
+      send(200, "application/geo+json; charset=utf-8", geo);
+    } else if (url.pathname === "/api/v1/historian/scenarios" && url.search === "") {
+      send(200, "application/json; charset=utf-8", catalogJson);
+    } else if (url.pathname === "/api/v1/historian/points") {
+      const allowed = new Set(["scenario", "point", "at"]);
+      for (const key of url.searchParams.keys()) {
+        if (!allowed.has(key)) {
+          send(400, "application/json; charset=utf-8", JSON.stringify({ error: "unexpected-parameter" }));
+          return;
+        }
+      }
+      const scenarioParam = url.searchParams.get("scenario");
+      const pointParam = url.searchParams.get("point");
+      if (!scenarioParam || !pointParam) {
+        send(400, "application/json; charset=utf-8", JSON.stringify({ error: "missing-scenario-or-point" }));
+        return;
+      }
+      if (!scenarioById.has(scenarioParam as HistorianScenarioId) || !mappingByPoint.has(pointParam)) {
+        send(404, "application/json; charset=utf-8", JSON.stringify({ error: "unknown-scenario-or-point" }));
+        return;
+      }
+      const atParam = parseClockParam(url.searchParams.get("at"));
+      if (atParam === null) {
+        send(400, "application/json; charset=utf-8", JSON.stringify({ error: "invalid-at-clock" }));
+        return;
+      }
+      const payload = store.readPoint(scenarioParam as HistorianScenarioId, pointParam, atParam);
+      send(200, "application/json; charset=utf-8", JSON.stringify(payload));
     } else {
-      res.writeHead(404).end();
+      send(404);
     }
   });
   server.listen(0, "127.0.0.1");
@@ -33,7 +101,7 @@ export async function start(html: string) {
     server.close();
     throw new Error("No loopback port allocated");
   }
-  return { server, url: `http://127.0.0.1:${address.port}/` };
+  return { server, url: `http://127.0.0.1:${address.port}/`, store };
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

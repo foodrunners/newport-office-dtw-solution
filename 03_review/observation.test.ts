@@ -47,6 +47,29 @@ test("conflicting readings or quality block the latest timestamp until a newer s
   assert.deepEqual(replayFixture([repeat, a], binding, received + 1000), checkFixture(row, binding, received, received));
 });
 
+test("newer invalid-quality observation withholds older good value; unequal-receipt conflicts block both orders", () => {
+  const olderGood = { raw: row, receivedAt: received };
+  const newerTime = new Date(Date.parse(row.observedAt) + 10_000).toISOString();
+  for (const quality of ["bad", "uncertain"] as const) {
+    const newerInvalid = { raw: { ...row, observedAt: newerTime, quality, value: 710 }, receivedAt: received + 12_000 };
+    assert.deepEqual(replayFixture([olderGood, newerInvalid], binding, received + 15_000), { state: "invalid", value: null });
+    assert.deepEqual(replayFixture([newerInvalid, olderGood], binding, received + 15_000), { state: "invalid", value: null });
+  }
+  const earlyReceipt = { raw: row, receivedAt: received };
+  const laterReceiptConflict = { raw: { ...row, value: 910 }, receivedAt: received + 4_000 };
+  const laterReceiptMissing = { raw: { ...row, quality: "missing", value: null }, receivedAt: received + 4_000 };
+  for (const conflicting of [laterReceiptConflict, laterReceiptMissing]) {
+    for (const order of [
+      [earlyReceipt, conflicting],
+      [conflicting, earlyReceipt],
+      [earlyReceipt, conflicting, { ...earlyReceipt, receivedAt: received + 8_000 }],
+      [conflicting, earlyReceipt, { ...conflicting, receivedAt: received + 8_000 }],
+    ]) {
+      assert.deepEqual(replayFixture(order, binding, received + 10_000), { state: "conflict", value: null });
+    }
+  }
+});
+
 test("malformed JSON mappings fail closed instead of throwing or coercing", () => {
   for (const change of [{tag: 7}, {tag: "  "}, {source: [binding.source]}, {maxPpm: null},
     {maxPpm: 0}, {maxPpm: Infinity}, {maxPpm: 1_000_001}, {maxAgeMs: "60000"}]) {

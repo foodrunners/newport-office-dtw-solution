@@ -27,3 +27,70 @@ test("loopback serves only the local app and reviewed, read-only GeoJSON", async
   });
   assert.equal(status, 403);
 });
+
+test("loopback exposes read-only versioned historian endpoints agreeing with offline scenarios and rejecting bad requests", async (t) => {
+  const { readScenarioHistory, historianScenarios } = await import("../02_build/output/historian.ts");
+  const { server, url } = await start("<head></head><body>test</body>");
+  t.after(() => {
+    server.close();
+  });
+
+  const catRes = await fetch(`${url}api/v1/historian/scenarios`);
+  assert.equal(catRes.status, 200);
+  assert.equal(catRes.headers.get("cache-control"), "no-store");
+  assert.match(catRes.headers.get("content-type") ?? "", /^application\/json/);
+  const catalog = (await catRes.json()) as { schema: string; provenance: string; storage: string; scenarios: unknown[] };
+  assert.equal(catalog.schema, "newport.historian-catalog.v1");
+  assert.equal(catalog.provenance, "synthetic-fixture");
+  assert.equal(catalog.storage, "local-ndjson");
+  assert.equal(catalog.scenarios.length, historianScenarios.length);
+
+  const recoveryAt = historianScenarios[0].defaultAt;
+  const pointUrl = `${url}api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&at=${recoveryAt}`;
+  const pointRes = await fetch(pointUrl);
+  assert.equal(pointRes.status, 200);
+  assert.deepEqual(await pointRes.json(), readScenarioHistory("recovery", "L08-IAQ.CO2", recoveryAt));
+
+  // Read-only, strict origin/host, and strict parameter validation
+  assert.equal((await fetch(pointUrl, { method: "POST" })).status, 405);
+  assert.equal((await fetch(pointUrl, { headers: { Origin: "https://example.org" } })).status, 403);
+  assert.equal((await fetch(`${url}api/v1/historian/points?scenario=unknown&point=L08-IAQ.CO2`)).status, 404);
+  assert.equal((await fetch(`${url}api/v1/historian/points?scenario=recovery&point=L99-FAKE.CO2`)).status, 404);
+  assert.equal((await fetch(`${url}api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&at=not-a-date`)).status, 400);
+  assert.equal((await fetch(`${url}api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&extra=1`)).status, 400);
+});
+
+test("loopback historian survives server restart and clean rebuild on a disposable .local store", async (t) => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { historianScenarios } = await import("../02_build/output/historian.ts");
+
+  const dir = await mkdtemp(resolve(process.cwd(), ".local", "api-historian-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  const at = historianScenarios[0].defaultAt;
+  const query = `api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&at=${at}`;
+
+  const first = await start("<head></head><body>test</body>", { dir, filename: "restart.ndjson" });
+  const firstPayload = await (await fetch(`${first.url}${query}`)).json();
+  const firstHash = first.store.sha256;
+  first.server.close();
+
+  const second = await start("<head></head><body>test</body>", { dir, filename: "restart.ndjson" });
+  t.after(() => {
+    second.server.close();
+  });
+  const secondPayload = await (await fetch(`${second.url}${query}`)).json();
+  assert.equal(second.store.sha256, firstHash);
+  assert.deepEqual(secondPayload, firstPayload);
+  second.server.close();
+
+  const rebuilt = await start("<head></head><body>test</body>", { dir, filename: "restart.ndjson", rebuild: true });
+  t.after(() => {
+    rebuilt.server.close();
+  });
+  const rebuiltPayload = await (await fetch(`${rebuilt.url}${query}`)).json();
+  assert.equal(rebuilt.store.sha256, firstHash);
+  assert.deepEqual(rebuiltPayload, firstPayload);
+});

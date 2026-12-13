@@ -1,56 +1,246 @@
-// Offline contract for a single proposed SE point. No configured source or browser adapter.
+// Offline contract for proposed L8 points. No configured source or browser adapter.
 type Binding = Readonly<{ source: string; tag: string; maxAgeMs: number; maxPpm: number }>;
+export type PointMapping = Readonly<{
+  mappingRevision: string;
+  pointId: string;
+  source: string;
+  nativeTag: string;
+  unit: string;
+  minValue: number;
+  maxValue: number;
+  maxAgeMs: number;
+  scope: string;
+}>;
+export type SchedulePoint = Readonly<{ id: string; unit: string; scope: string }>;
+
 const fields = ["schema", "source", "tag", "observedAt", "quality", "value", "unit"];
+const v1Fields = ["schema", "revision", "mappingRevision", "source", "tag", "observedAt", "quality", "value", "unit"];
 const invalid = { state: "invalid", value: null } as const;
 const missing = { state: "missing", value: null } as const;
-
 const restricted = { state: "restricted", value: null } as const;
+
+export function isFixtureSource(source: unknown): source is string {
+  return typeof source === "string" && /^fixture-[a-z0-9-]+$/.test(source);
+}
+
+// Round trip to reject silent calendar rollovers and non-UTC timestamp variants.
+export function parseCanonicalUtc(observedAt: unknown): number | undefined {
+  if (typeof observedAt !== "string") return undefined;
+  const time = Date.parse(observedAt);
+  if (!Number.isFinite(time) || new Date(time).toISOString() !== observedAt) return undefined;
+  return time;
+}
 
 function isBinding(input: unknown): input is Binding {
   if (!input || typeof input !== "object" || Array.isArray(input)) return false;
   const { source, tag, maxAgeMs, maxPpm } = input as Record<string, unknown>;
-  return typeof source === "string" && /^fixture-[a-z0-9-]+$/.test(source) &&
-    typeof tag === "string" && tag.trim().length > 0 &&
-    typeof maxAgeMs === "number" && Number.isSafeInteger(maxAgeMs) && maxAgeMs > 0 &&
-    typeof maxPpm === "number" && maxPpm > 0 && maxPpm <= 1_000_000;
+  return (
+    isFixtureSource(source) &&
+    typeof tag === "string" &&
+    tag.trim().length > 0 &&
+    typeof maxAgeMs === "number" &&
+    Number.isSafeInteger(maxAgeMs) &&
+    maxAgeMs > 0 &&
+    typeof maxPpm === "number" &&
+    maxPpm > 0 &&
+    maxPpm <= 1_000_000
+  );
+}
+
+export function isPointMapping(
+  input: unknown,
+  schedule: ReadonlyMap<string, SchedulePoint>,
+): input is PointMapping {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return false;
+  const m = input as Record<string, unknown>;
+  if (
+    typeof m.mappingRevision !== "string" ||
+    !/^[a-z0-9][a-z0-9._-]{1,47}$/i.test(m.mappingRevision) ||
+    typeof m.pointId !== "string" ||
+    !isFixtureSource(m.source) ||
+    typeof m.nativeTag !== "string" ||
+    m.nativeTag.trim().length === 0 ||
+    typeof m.unit !== "string" ||
+    typeof m.scope !== "string" ||
+    typeof m.minValue !== "number" ||
+    !Number.isFinite(m.minValue) ||
+    typeof m.maxValue !== "number" ||
+    !Number.isFinite(m.maxValue) ||
+    m.maxValue <= m.minValue ||
+    typeof m.maxAgeMs !== "number" ||
+    !Number.isSafeInteger(m.maxAgeMs) ||
+    m.maxAgeMs <= 0
+  ) {
+    return false;
+  }
+  const scheduled = schedule.get(m.pointId);
+  return Boolean(scheduled && scheduled.unit === m.unit && scheduled.scope === m.scope);
+}
+
+export type ClassifiedArrival =
+  | Readonly<{
+      kind: "good";
+      time: number;
+      observedAt: string;
+      receivedAt: number;
+      value: number;
+      quality: "good";
+      revision: number;
+    }>
+  | Readonly<{
+      kind: "missing";
+      time: number;
+      observedAt: string;
+      receivedAt: number;
+      value: null;
+      quality: "missing";
+      revision: number;
+    }>
+  | Readonly<{
+      kind: "invalid-observation";
+      time: number;
+      observedAt: string;
+      receivedAt: number;
+      quality: string;
+      revision: number;
+      reason: string;
+    }>
+  | Readonly<{
+      kind: "quarantined";
+      receivedAt: number;
+      reason: string;
+    }>;
+
+// Validate one observation arrival against a versioned point mapping without leaking raw payloads.
+export function classifyObservation(
+  raw: unknown,
+  mapping: PointMapping,
+  receivedAt: number,
+  now: number,
+): ClassifiedArrival {
+  if (!Number.isSafeInteger(receivedAt) || !Number.isSafeInteger(now) || receivedAt > now) {
+    return { kind: "quarantined", receivedAt: Number.isSafeInteger(receivedAt) ? receivedAt : 0, reason: "clock-reversal" };
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { kind: "quarantined", receivedAt, reason: "malformed-envelope" };
+  }
+  const row = raw as Record<string, unknown>;
+  const isV1 = row.schema === "newport.observation.v1";
+  const isCo2Fixture = row.schema === "newport.co2-fixture.v1" && mapping.pointId === "L08-IAQ.CO2";
+  if (!isV1 && !isCo2Fixture) {
+    return { kind: "quarantined", receivedAt, reason: "unsupported-schema" };
+  }
+  const expectedFields = isV1 ? v1Fields : fields;
+  if (
+    Object.keys(row).length !== expectedFields.length ||
+    !expectedFields.every((key) => Object.hasOwn(row, key))
+  ) {
+    return { kind: "quarantined", receivedAt, reason: "unexpected-fields" };
+  }
+  if (row.source !== mapping.source || row.tag !== mapping.nativeTag) {
+    return { kind: "quarantined", receivedAt, reason: "source-or-tag-mismatch" };
+  }
+  const revision = isV1 ? row.revision : 1;
+  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) {
+    return { kind: "quarantined", receivedAt, reason: "invalid-revision" };
+  }
+  const time = parseCanonicalUtc(row.observedAt);
+  if (time === undefined || time > receivedAt) {
+    return { kind: "quarantined", receivedAt, reason: "invalid-observed-time" };
+  }
+  const observedAt = row.observedAt as string;
+  const quality = typeof row.quality === "string" ? row.quality : "unknown";
+  if (isV1 && row.mappingRevision !== mapping.mappingRevision) {
+    return {
+      kind: "invalid-observation",
+      time,
+      observedAt,
+      receivedAt,
+      quality,
+      revision,
+      reason: "mapping-revision-mismatch",
+    };
+  }
+  if (row.unit !== mapping.unit) {
+    return {
+      kind: "invalid-observation",
+      time,
+      observedAt,
+      receivedAt,
+      quality,
+      revision,
+      reason: "unit-mismatch",
+    };
+  }
+  if (row.quality === "missing") {
+    if (row.value !== null) {
+      return {
+        kind: "invalid-observation",
+        time,
+        observedAt,
+        receivedAt,
+        quality,
+        revision,
+        reason: "missing-with-value",
+      };
+    }
+    return { kind: "missing", time, observedAt, receivedAt, value: null, quality: "missing", revision };
+  }
+  if (row.quality !== "good") {
+    return {
+      kind: "invalid-observation",
+      time,
+      observedAt,
+      receivedAt,
+      quality,
+      revision,
+      reason: "invalid-quality",
+    };
+  }
+  if (
+    typeof row.value !== "number" ||
+    !Number.isFinite(row.value) ||
+    row.value < mapping.minValue ||
+    row.value > mapping.maxValue
+  ) {
+    return {
+      kind: "invalid-observation",
+      time,
+      observedAt,
+      receivedAt,
+      quality,
+      revision,
+      reason: "out-of-range",
+    };
+  }
+  return { kind: "good", time, observedAt, receivedAt, value: row.value, quality: "good", revision };
 }
 
 function sample(raw: unknown, binding: Binding, receivedAt: number, now: number) {
+  const mapping: PointMapping = {
+    mappingRevision: "co2-fixture-v1",
+    pointId: "L08-IAQ.CO2",
+    source: binding.source,
+    nativeTag: binding.tag,
+    unit: "ppm",
+    minValue: 0,
+    maxValue: binding.maxPpm,
+    maxAgeMs: binding.maxAgeMs,
+    scope: "Keppel east",
+  };
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
-  const row = raw as Record<string, unknown>;
-  if (
-    Object.keys(row).length !== fields.length ||
-    !fields.every((key) => Object.hasOwn(row, key)) ||
-    row.schema !== "newport.co2-fixture.v1" ||
-    row.source !== binding.source ||
-    row.tag !== binding.tag ||
-    row.unit !== "ppm" ||
-    typeof row.observedAt !== "string" ||
-    !Number.isSafeInteger(receivedAt) ||
-    !Number.isSafeInteger(now) ||
-    receivedAt > now
-  ) {
-    return;
+  if ((raw as Record<string, unknown>).schema !== "newport.co2-fixture.v1") return;
+  const result = classifyObservation(raw, mapping, receivedAt, now);
+  if (result.kind === "good") {
+    return { time: result.time, observedAt: result.observedAt, receivedAt: result.receivedAt, value: result.value };
   }
-  const time = Date.parse(row.observedAt);
-  // Round trip to reject silent calendar rollovers and non-UTC timestamp variants.
-  if (!Number.isFinite(time) || new Date(time).toISOString() !== row.observedAt || time > receivedAt) {
-    return;
+  if (result.kind === "missing") {
+    return { time: result.time, observedAt: result.observedAt, receivedAt: result.receivedAt, value: null };
   }
-  const stamp = {time, observedAt: row.observedAt, receivedAt};
-  if (row.quality === "missing" && row.value === null) return {...stamp, value: null};
-  if (
-    row.quality !== "good" ||
-    typeof row.value !== "number" ||
-    !Number.isFinite(row.value) ||
-    row.value < 0 || row.value > binding.maxPpm
-  ) {
-    return;
-  }
-  return {...stamp, value: row.value};
+  return;
 }
 
-type Arrival = { raw: unknown; receivedAt: number };
+export type Arrival = Readonly<{ raw: unknown; receivedAt: number }>;
 
 // Replay one fixed mapping from scratch, not a persistent latest-value cache.
 export function replayFixture(batch: readonly Arrival[], binding: unknown, now: number) {
@@ -87,5 +277,5 @@ export function replayFixture(batch: readonly Arrival[], binding: unknown, now: 
 }
 
 export function checkFixture(raw: unknown, binding: unknown, receivedAt: number, now: number) {
-  return replayFixture(raw === null ? [] : [{raw, receivedAt}], binding, now);
+  return replayFixture(raw === null ? [] : [{ raw, receivedAt }], binding, now);
 }

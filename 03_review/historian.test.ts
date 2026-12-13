@@ -1,0 +1,307 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { pointList } from "../02_build/output/services.ts";
+
+// Helper to build canonical synthetic v1 observation envelopes for tests.
+const BASE_MS = Date.parse("2026-12-13T01:00:00.000Z"); // 09:00:00 SGT
+const iso = (offsetMs: number) => new Date(BASE_MS + offsetMs).toISOString();
+
+const co2Mapping = {
+  mappingRevision: "map-2026-12-r1",
+  pointId: "L08-IAQ.CO2",
+  source: "fixture-ibms-l08",
+  nativeTag: "BMS_L08_SE_CO2",
+  unit: "ppm",
+  minValue: 0,
+  maxValue: 5000,
+  maxAgeMs: 60_000,
+  scope: "Keppel east",
+} as const;
+
+function envelope(
+  offsetMs: number,
+  overrides: Partial<{
+    revision: number;
+    quality: string;
+    value: number | null;
+    unit: string;
+    source: string;
+    tag: string;
+    mappingRevision: string;
+    schema: string;
+  }> = {},
+) {
+  return {
+    schema: overrides.schema ?? "newport.observation.v1",
+    revision: overrides.revision ?? 1,
+    mappingRevision: overrides.mappingRevision ?? co2Mapping.mappingRevision,
+    source: overrides.source ?? co2Mapping.source,
+    tag: overrides.tag ?? co2Mapping.nativeTag,
+    observedAt: iso(offsetMs),
+    quality: overrides.quality ?? "good",
+    value: "value" in overrides ? overrides.value : 620,
+    unit: overrides.unit ?? "ppm",
+  };
+}
+
+test("explicit gap cannot be replaced by an older late arrival, and recovers only on a strictly newer valid sample", async () => {
+  const { evaluatePointHistory } = await import("../02_build/output/historian.ts");
+  const t0Good = { raw: envelope(0, { value: 620 }), receivedAt: BASE_MS + 4_000 };
+  const t2Gap = { raw: envelope(120_000, { quality: "missing", value: null }), receivedAt: BASE_MS + 124_000 };
+  const t1Late = { raw: envelope(60_000, { value: 645 }), receivedAt: BASE_MS + 135_000 };
+  const t3Recovery = { raw: envelope(180_000, { value: 670 }), receivedAt: BASE_MS + 183_000 };
+
+  // At t2 + 20s: late arrival at t1 has arrived AFTER the t2 gap, but gap MUST stay current!
+  const duringGap = evaluatePointHistory([t0Good, t2Gap, t1Late], co2Mapping, BASE_MS + 140_000);
+  assert.equal(duringGap.current.state, "missing");
+  assert.equal(duringGap.current.value, null);
+  assert.equal(duringGap.current.observedAt, iso(120_000));
+  assert.equal(duringGap.series.length, 3);
+  assert.deepEqual(
+    duringGap.series.map((b) => [b.observedAt, b.state, b.value, b.late]),
+    [
+      [iso(0), "accepted", 620, false],
+      [iso(60_000), "accepted", 645, true],
+      [iso(120_000), "missing", null, false],
+    ],
+  );
+
+  // At t3 + 15s: strictly newer valid reading recovers current while preserving history & gap.
+  const recovered = evaluatePointHistory([t0Good, t2Gap, t1Late, t3Recovery], co2Mapping, BASE_MS + 195_000);
+  assert.equal(recovered.current.state, "accepted");
+  assert.equal(recovered.current.value, 670);
+  assert.equal(recovered.current.observedAt, iso(180_000));
+  assert.equal(recovered.current.receivedAt, BASE_MS + 183_000);
+  assert.equal(recovered.current.unit, "ppm");
+  assert.equal(recovered.current.mappingRevision, co2Mapping.mappingRevision);
+  assert.equal(recovered.series.length, 4);
+  assert.equal(recovered.series[2].state, "missing");
+  assert.equal(recovered.series[2].value, null);
+});
+
+test("newer invalid-quality observation withholds an older good value across the historian read path", async () => {
+  const { evaluatePointHistory } = await import("../02_build/output/historian.ts");
+  const olderGood = { raw: envelope(0, { value: 615 }), receivedAt: BASE_MS + 3_000 };
+  for (const quality of ["bad", "uncertain"] as const) {
+    const newerInvalid = { raw: envelope(30_000, { quality, value: 640 }), receivedAt: BASE_MS + 34_000 };
+    for (const arrivals of [
+      [olderGood, newerInvalid],
+      [newerInvalid, olderGood],
+    ]) {
+      const read = evaluatePointHistory(arrivals, co2Mapping, BASE_MS + 45_000);
+      assert.equal(read.current.state, "invalid");
+      assert.equal(read.current.value, null);
+      assert.equal(read.current.observedAt, iso(30_000));
+      assert.equal(read.series.length, 2);
+      assert.equal(read.series[0].value, 615);
+      assert.equal(read.series[1].state, "invalid");
+      assert.equal(read.series[1].value, null);
+    }
+  }
+});
+
+test("conflicting duplicates with same observation time and unequal receipt times are withheld in both orders", async () => {
+  const { evaluatePointHistory } = await import("../02_build/output/historian.ts");
+  const first = { raw: envelope(0, { value: 680, revision: 1 }), receivedAt: BASE_MS + 3_000 };
+  const conflictValue = { raw: envelope(0, { value: 920, revision: 2 }), receivedAt: BASE_MS + 9_000 };
+  const conflictMissing = {
+    raw: envelope(0, { quality: "missing", value: null, revision: 2 }),
+    receivedAt: BASE_MS + 9_000,
+  };
+  const identicalRetransmit = { raw: envelope(0, { value: 680, revision: 2 }), receivedAt: BASE_MS + 12_000 };
+
+  for (const conflict of [conflictValue, conflictMissing]) {
+    for (const order of [
+      [first, conflict],
+      [conflict, first],
+      [first, conflict, identicalRetransmit],
+      [conflict, first, identicalRetransmit],
+    ]) {
+      const read = evaluatePointHistory(order, co2Mapping, BASE_MS + 20_000);
+      assert.equal(read.current.state, "conflict");
+      assert.equal(read.current.value, null);
+      assert.equal(read.series.length, 1);
+      assert.equal(read.series[0].state, "conflict");
+      assert.equal(read.series[0].value, null);
+      assert.equal(read.series[0].receivedAt, BASE_MS + 3_000);
+    }
+  }
+
+  // Identical retransmission with later receipt time deduplicates cleanly and preserves earliest receipt.
+  const dedup = evaluatePointHistory([identicalRetransmit, first], co2Mapping, BASE_MS + 20_000);
+  assert.equal(dedup.current.state, "accepted");
+  assert.equal(dedup.current.value, 680);
+  assert.equal(dedup.current.receivedAt, BASE_MS + 3_000);
+  assert.equal(dedup.summary.deduplicated, 1);
+});
+
+test("expiry is measured from observation time, never receipt time, and namespace rejects unmapped points or wrong units", async () => {
+  const { evaluatePointHistory } = await import("../02_build/output/historian.ts");
+  const sample = { raw: envelope(0, { value: 650 }), receivedAt: BASE_MS + 5_000 };
+  const lateCopy = { raw: envelope(0, { value: 650, revision: 2 }), receivedAt: BASE_MS + 45_000 };
+
+  assert.equal(evaluatePointHistory([sample, lateCopy], co2Mapping, BASE_MS + 59_999).current.state, "accepted");
+  const expired = evaluatePointHistory([sample, lateCopy], co2Mapping, BASE_MS + 60_000);
+  assert.equal(expired.current.state, "stale");
+  assert.equal(expired.current.value, null);
+
+  // Namespace validation against proposed pointList()
+  assert.ok(pointList().some((p) => p.id === "L08-IAQ.CO2" && p.unit === "ppm"));
+  assert.equal(
+    evaluatePointHistory([sample], { ...co2Mapping, pointId: "L99-FAKE.CO2" }, BASE_MS + 10_000).current.state,
+    "restricted",
+  );
+  assert.equal(
+    evaluatePointHistory([sample], { ...co2Mapping, unit: "ppb" }, BASE_MS + 10_000).current.state,
+    "restricted",
+  );
+  assert.equal(
+    evaluatePointHistory([sample], { ...co2Mapping, source: "live-bms" }, BASE_MS + 10_000).current.state,
+    "restricted",
+  );
+});
+
+test("deterministic scenarios exercise gap/late/recovery, conflict, invalid-quality, expiry and safe comparison", async () => {
+  const { compareReads, historianScenarios, readScenarioHistory } = await import("../02_build/output/historian.ts");
+  const byId = new Map(historianScenarios.map((s) => [s.id, s]));
+
+  // Recovery scenario checkpoints
+  const recovery = byId.get("recovery");
+  assert.ok(recovery);
+  const atLate = recovery.checkpoints.find((c) => c.id === "late");
+  const atRecovered = recovery.checkpoints.find((c) => c.id === "recovered");
+  assert.ok(atLate && atRecovered);
+  const seGap = readScenarioHistory("recovery", "L08-IAQ.CO2", atLate.at);
+  const nwSteady = readScenarioHistory("recovery", "IAQ-NW.CO2", atLate.at);
+  assert.equal(seGap.current.state, "missing");
+  assert.equal(seGap.current.value, null);
+  assert.equal(seGap.summary.late, 1);
+  assert.equal(nwSteady.current.state, "accepted");
+  // Comparison with a missing series MUST withhold delta rather than subtracting zero!
+  const withheldCompare = compareReads(seGap, nwSteady);
+  assert.equal(withheldCompare.comparable, false);
+  assert.equal(withheldCompare.delta, null);
+  assert.equal(withheldCompare.reason, "primary-missing");
+
+  const seRecovered = readScenarioHistory("recovery", "L08-IAQ.CO2", atRecovered.at);
+  const nwRecovered = readScenarioHistory("recovery", "IAQ-NW.CO2", atRecovered.at);
+  assert.equal(seRecovered.current.state, "accepted");
+  assert.equal(seRecovered.current.value, 672);
+  const okCompare = compareReads(seRecovered, nwRecovered);
+  assert.equal(okCompare.comparable, true);
+  assert.equal(okCompare.delta, 672 - (nwRecovered.current.value ?? 0));
+
+  // Incompatible units cannot be compared
+  const seTemp = readScenarioHistory("recovery", "L08-IAQ.TEMP", atRecovered.at);
+  assert.equal(seTemp.current.unit, "°C");
+  assert.equal(compareReads(seRecovered, seTemp).reason, "incompatible-units");
+
+  // Conflict, invalid-quality, and expiry scenarios
+  const conflictAt = byId.get("conflict")?.checkpoints.find((c) => c.id === "conflict")?.at;
+  assert.equal(readScenarioHistory("conflict", "L08-IAQ.CO2", conflictAt).current.state, "conflict");
+  const invalidAt = byId.get("invalid-quality")?.checkpoints.find((c) => c.id === "invalid")?.at;
+  assert.equal(readScenarioHistory("invalid-quality", "L08-IAQ.CO2", invalidAt).current.state, "invalid");
+  const fresh59 = byId.get("expiry")?.checkpoints.find((c) => c.id === "fresh59")?.at;
+  const stale60 = byId.get("expiry")?.checkpoints.find((c) => c.id === "stale60")?.at;
+  assert.equal(readScenarioHistory("expiry", "L08-IAQ.CO2", fresh59).current.state, "accepted");
+  assert.equal(readScenarioHistory("expiry", "L08-IAQ.CO2", stale60).current.state, "stale");
+});
+
+test("disposable local NDJSON store survives restart, clean rebuild, rejects corruption and blocks path escapes", async (t) => {
+  const { mkdtemp, readFile, rm, writeFile } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { openHistorianStore } = await import("../02_build/output/historian-store.ts");
+  const { readScenarioHistory, historianScenarios } = await import("../02_build/output/historian.ts");
+
+  const localRoot = resolve(process.cwd(), ".local");
+  const dir = await mkdtemp(resolve(localRoot, "historian-test-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  // Path confinement: refuse writes outside .local/
+  await assert.rejects(() => openHistorianStore({ dir: resolve(process.cwd(), "02_build") }), /disposable \.local/i);
+  await assert.rejects(() => openHistorianStore({ dir, filename: "../escape.ndjson" }), /filename/i);
+
+  const first = await openHistorianStore({ dir, filename: "synthetic-v1.ndjson" });
+  const bytesBefore = await readFile(first.filePath, "utf8");
+  const recoveryAt = historianScenarios[0].defaultAt;
+  const read1 = first.readPoint("recovery", "L08-IAQ.CO2", recoveryAt);
+  assert.deepEqual(read1, readScenarioHistory("recovery", "L08-IAQ.CO2", recoveryAt));
+
+  // Simulated restart: brand new instance reading persisted file from disk
+  const restarted = await openHistorianStore({ dir, filename: "synthetic-v1.ndjson" });
+  assert.equal(restarted.sha256, first.sha256);
+  assert.deepEqual(restarted.readPoint("recovery", "L08-IAQ.CO2", recoveryAt), read1);
+  assert.deepEqual(
+    restarted.readPoint("conflict", "L08-IAQ.CO2"),
+    readScenarioHistory("conflict", "L08-IAQ.CO2"),
+  );
+
+  // Tamper / corrupt file must fail closed on open
+  await writeFile(first.filePath, `${bytesBefore}\n{"broken":`, "utf8");
+  await assert.rejects(() => openHistorianStore({ dir, filename: "synthetic-v1.ndjson" }), /corrupt|invalid/i);
+
+  // Clean rebuild restores byte-identical deterministic dataset
+  const rebuilt = await openHistorianStore({ dir, filename: "synthetic-v1.ndjson", rebuild: true });
+  assert.equal(rebuilt.sha256, first.sha256);
+  assert.equal(await readFile(rebuilt.filePath, "utf8"), bytesBefore);
+  assert.deepEqual(rebuilt.readPoint("recovery", "L08-IAQ.CO2", recoveryAt), read1);
+});
+
+test("historian chart path breaks across withheld buckets and formats canonical UTC into deterministic SGT", async () => {
+  const { formatSgt, historianPath, historianScenarios, readScenarioHistory } = await import(
+    "../02_build/output/historian.ts"
+  );
+  const recoveredAt = historianScenarios[0].checkpoints.find((c) => c.id === "recovered")?.at;
+  const read = readScenarioHistory("recovery", "L08-IAQ.CO2", recoveredAt);
+  // Series has accepted (0s), accepted late (60s), missing (120s), accepted (180s) -> MUST have two separate M subpaths!
+  const d = historianPath(
+    read.series,
+    (ms) => (ms - Date.parse(read.series[0].observedAt)) / 1000,
+    (v) => v,
+  );
+  assert.equal(d.match(/M/g)?.length, 2, `Expected gap split in SVG path, got: ${d}`);
+  assert.equal(formatSgt("2026-12-13T01:02:05.000Z"), "09:02:05 SGT");
+  assert.equal(formatSgt(Date.parse("2026-12-13T16:30:00.000Z")), "00:30:00 SGT");
+});
+
+test("historian quarantines simulation, reversed clocks and extra fields while accepting v1 CO2 fixtures", async () => {
+  const { evaluatePointHistory } = await import("../02_build/output/historian.ts");
+  const { simulate, source } = await import("../02_build/output/simulation.ts");
+  const simFrame = simulate("reference")[0];
+  const simArrival = {
+    raw: { ...envelope(0, { source, schema: "simulation.newport.l08.v1" }), ...simFrame.points["L08-IAQ.CO2"] },
+    receivedAt: BASE_MS + 3_000,
+  };
+  const futureObserved = { raw: envelope(10_000, { value: 640 }), receivedAt: BASE_MS + 5_000 };
+  const extraField = { raw: { ...envelope(0, { value: 640 }), approved: true }, receivedAt: BASE_MS + 4_000 };
+  const v1Co2 = {
+    raw: {
+      schema: "newport.co2-fixture.v1",
+      source: co2Mapping.source,
+      tag: co2Mapping.nativeTag,
+      observedAt: iso(0),
+      quality: "good",
+      value: 625,
+      unit: "ppm",
+    },
+    receivedAt: BASE_MS + 4_000,
+  };
+
+  // Untrusted arrivals alone produce missing (never a number) and audit every quarantine reason.
+  const onlyBad = evaluatePointHistory([simArrival, futureObserved, extraField], co2Mapping, BASE_MS + 20_000);
+  assert.equal(onlyBad.current.state, "missing");
+  assert.equal(onlyBad.current.value, null);
+  assert.equal(onlyBad.summary.quarantined, 3);
+  assert.deepEqual(
+    onlyBad.quarantined.map((q) => q.reason),
+    ["unsupported-schema", "invalid-observed-time", "unexpected-fields"],
+  );
+
+  // Valid v1 CO2 fixture still evaluates cleanly alongside quarantined noise.
+  const mixed = evaluatePointHistory([simArrival, v1Co2, futureObserved], co2Mapping, BASE_MS + 20_000);
+  assert.equal(mixed.current.state, "accepted");
+  assert.equal(mixed.current.value, 625);
+  assert.equal(mixed.summary.quarantined, 2);
+});

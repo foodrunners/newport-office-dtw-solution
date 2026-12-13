@@ -558,3 +558,153 @@
     min-height: 41px;
   }
 }
+.b-hist {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 17px;
+  min-width: 0;
+}
+.b-hist h2 {
+  font-size: 19px;
+}
+.b-hist-badge {
+  color: #0b534d;
+  background: #e1f4f1;
+  padding: 4px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.b-hist-controls {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0;
+}
+.b-hist-controls select {
+  font-size: 13px;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: 7px;
+  max-width: 100%;
+  min-width: 0;
+}
+.b-hist-card {
+  background: #f6fafb;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--sea);
+  border-radius: 7px;
+  padding: 10px 11px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.b-hist-card[data-historian-state="missing"],
+.b-hist-card[data-historian-state="stale"] {
+  border-left-color: #9c5a18;
+  background: #fdf8f0;
+}
+.b-hist-card[data-historian-state="conflict"],
+.b-hist-card[data-historian-state="invalid"],
+.b-hist-card[data-historian-state="restricted"] {
+  border-left-color: #9c3424;
+  background: #fdf3f1;
+}
+.b-hist-card code {
+  font-size: 12px;
+  font-weight: 650;
+}
+.b-hist-card strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+.b-hist-meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+  line-height: 1.4;
+}
+.b-hist-note {
+  font-size: 12px;
+  color: var(--ink);
+  margin-top: 5px;
+  line-height: 1.4;
+}
+.b-hist-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.b-hist-svg text {
+  font:
+    12px Consolas,
+    monospace;
+  fill: #46636f;
+}
+.b-hist-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.b-hist .b-hist-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.b-hist-legend i {
+  display: inline-block;
+  width: 14px;
+}
+.b-hist-legend i.solid {
+  border-top: 2.5px solid #00756d;
+}
+.b-hist-legend i.dashed {
+  border-top: 2px dashed #6b8591;
+}
+.b-hist-legend i.gap {
+  width: 9px;
+  height: 9px;
+  background: #fff6ee;
+  border: 2px solid #9c4221;
+}
+.b-hist-compare {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  background: #eef4f6;
+  border-radius: 5px;
+  padding: 6px 9px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.b-hist-alert {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: #fdf3f1;
+  border: 1px solid #e2b5ac;
+  border-left: 4px solid #9c3424;
+  border-radius: 7px;
+  padding: 10px 12px;
+  color: #6a2117;
+  font-size: 13px;
+  margin: 8px 0;
+}
+.b-hist .b-hist-alert svg,
+.hist-drill .b-hist-alert svg {
+  flex: none;
+  margin-top: 2px;
+}
+.b-hist-alert p {
+  font-size: 12px;
+  margin: 4px 0 8px;
+}
+.b-hist .b-detail {
+  margin-top: 10px;
+}
+.b-hist .b-detail > span {
+  color: var(--muted);
+  font-size: 12px;
+}

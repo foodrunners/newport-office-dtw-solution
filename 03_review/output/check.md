@@ -1,5 +1,12 @@
 pass
-# Review · Level 8 register and evidence
+# Review · synthetic iBMS historian
+
+- `npm run check` (60/60 tests), `python -I _tools/links.py` and all nine Playwright scripts in the README passed against the rebuilt bundle (`dist/index.html`) and local `127.0.0.1` server.
+- Verified in isolated Chrome (offline `file://`, UTC host timezone, reduced motion and WebGL-disabled fallback): Building historian shows synthetic provenance, explicit gaps broken cleanly on the timeline SVG, late arrivals recorded without replacing newer gaps, recovery, conflicts, invalid-quality withholding, 59 s vs 60 s expiry, withheld comparison on gaps and incompatible units, device-linked `VAV-SE.FLOW`, drill-down audit table, ingress order log and synthetic JSON export (`provenance: "synthetic-fixture"`, `value: null` during gaps).
+- Verified loopback `/api/v1/historian/scenarios` and `/api/v1/historian/points` agree with offline reads, survive server restart and clean rebuild on a disposable `.local/` NDJSON store, fail closed on corrupt files or path escapes, and show readable outage alerts with Retry (clearing prior values rather than falling back to stale or simulated readings). Checked desktop and narrow mobile widths (320, 390, 1280 px): zero horizontal overflow, zero console/page errors, zero `localStorage` writes.
+- No live BMS telemetry, operator credentials, alarms or control paths. Next decision: unify the BIM/GIS vocabulary (`site → level → zone → service → device → point`) and cross-view selection with geometry validation and a synthetic IFC crosswalk.
+
+## Level 8 register and evidence
 
 - `npm run check`, `python -I _tools/links.py` and all eight Playwright scripts in the README passed. In isolated Chrome, followed the proposed air route in the SVG, cutaway and Building; confirmed motion and pause by comparing rendered frames. Rechecked fallback, keyboard, mobile, MRT imports, 45 levels, scenario gaps and cost drafts.
 - The file and loopback GeoJSON agreed. The register contains 41 unique study devices with 45 proposed points. Only 35 devices have diagram anchors. Verified API loss and retry; no fallback reading or invented coordinates. Reviewed phone and desktop captures: no visible horizontal clipping. Dense labels near duct bends are easiest to inspect with Fit route.

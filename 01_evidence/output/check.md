@@ -1,5 +1,9 @@
 pass
-# Evidence gate · local concept only
+# Evidence gate · synthetic iBMS historian
+
+Pass for a versioned, read-only local synthetic historian and Building drill-down only. Reuses the reviewed [offline validator](live-data.md) and proposed [Level 8 point schedule](level-8-services.md) without adding a second identifier namespace, live BMS feed, operator credentials, control path or operating thresholds. Every mapped point preserves its proposed native unit, versioned mapping revision, `fixture-` source prefix, canonical UTC observation and receipt times, and native quality. Missing, conflicting, invalid-quality and expired readings remain withheld (`null`), never zero or normal, and are never substituted by [simulation](simulation.md).
+
+## Level 8 register and evidence
 
 Pass for a proposed Level 8 service register and directional arrows, synthetic replay and offline reference views only. Derive device IDs, roles and zone membership from the [service paths](level-8-services.md). Invert the [site extract](../../_tools/district.py) metre scales for approximate GeoJSON; omit positions for unmapped plant. This is not IFC registration, surveyed placement or live airflow. The [Green Mark matrix](green-mark-evidence.md) and [Changi requirements](lta-changi.md) identify missing evidence, not assessment results or journey times.
 
