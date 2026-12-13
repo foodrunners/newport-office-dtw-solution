@@ -11,7 +11,7 @@ The facilities planner needs to (1) move from site to a candidate M&E asset, (2)
 
 ## Review order
 
-First compare the public-plan reconstruction with the project illustrations. Review proposed M&E layouts and landlord/tenant boundaries next, then agree simulation scenarios per system, cost planning with charts and finally transport. See [planning and transport](../01_evidence/output/planning-and-transport.md). Without approved drawings, layouts remain hypotheses. Simulation must stay distinct from telemetry.
+After the public-plan reconstruction, illustrative M&E layout and BMS simulation, review [nearby MRT](../01_evidence/output/mrt.md) first at the user's request. Cost charts and bus integration remain separate later work. See [planning and transport](../01_evidence/output/planning-and-transport.md). Without approved drawings, layouts remain hypotheses. Simulation must stay distinct from telemetry.
 
 ## Gates for operational use
 

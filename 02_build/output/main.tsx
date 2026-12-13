@@ -37,8 +37,12 @@ class Boundary extends Component<{ children: ReactNode }> {
 function App() {
   const [hash, setHash] = useState(location.hash);
   useEffect(() => {
-    const sync = () => {
+    const sync = (event: HashChangeEvent) => {
+      const from = new URL(event.oldURL).hash.split("/");
+      const to = location.hash.split("/");
       setHash(location.hash);
+      // Keep the direction controls in view when the map is stacked above them.
+      if (from[0] === "#site" && to[0] === "#site" && from[1] && from[1] === to[1]) return;
       window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", sync);
@@ -83,7 +87,7 @@ function App() {
         ) : section==='systems'?(
           <Systems layerId={sub} zoneId={item} deviceId={device} cutaway={mode==='3d'}/>
         ):section === "site" ? (
-          <Site stop={sub} />
+          <Site stop={sub} next={item} />
         ) : section === "green" ? (
           <Green />
         ) : section === "cost" ? (

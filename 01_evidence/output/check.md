@@ -1,6 +1,8 @@
 pass
 # Evidence gate · local concept only
 
+MRT: [operator timetable and geometry review](mrt.md) passed for offline reference and illustrative movement. Inspected SMRT's rendered tables, LTA line and feed documentation, holiday dates and OSM stop membership. No authorised LTA export tested, live predictions, disruption status, surveyed paths or tracked trains.
+
 Level 8 simulation: [contract](simulation.md) cleared for a synthetic experiment against the reviewed service layout. The identifiers and roles come from the proposed point schedule; the clock, loads, coefficients and faults are explicit assumptions. No calibration, operating, metering or savings claim is supported.
 
 Level 8 services: [brochure and bare plan review](level-8-services.md) passed for an illustrative layout. Checked the source PDF specifications, including district chilled water and two AHUs on L8. No assumption of an on-site chiller, actual metering topology, BMS access, controls or commissioning. Zone boundaries, ownership, local asset tags and points are proposals.

@@ -19,6 +19,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.187.0",
+    "fflate": "0.8.4",
     "lucide-react": "1.91.0",
     "@fontsource-variable/dm-sans": "5.3.1"
   },

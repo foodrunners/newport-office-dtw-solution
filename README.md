@@ -22,6 +22,14 @@ Select **Simulation** → **South fan failure** at **11:00**. Compare SE and SW,
 
 This is a scenario exercise, not current building performance. See the [simulation contract](01_evidence/output/simulation.md) for assumptions. **Export day CSV** creates a separate timestamped simulation dataset, not an upload or an actual cost. Copy the URL to reopen a scenario, zone, time and trend. For example: `#simulation/fan/SE/660/flow`.
 
+## Explore the nearby MRT
+
+Open **Site map → Explore MRT**. Select **Prince Edward Road (CC32)** or **Tanjong Pagar (EW15)**, then choose a direction. The map marks the selected entrance separately from the train stop. Distances are straight lines from Newport, not walking routes. **Play demo** follows the selected track at an illustrative speed. It does not track a real train.
+
+- **Regular hours** uses a dated SMRT snapshot. Compare weekdays, Saturdays and Sundays/public holidays. For CC32 clockwise, check the last full loop separately from later trains that terminate early. At EW15, **+1 day** means after midnight. Auto uses the current Singapore clock, not the Level 8 simulation. See the [timetable sources and limits](01_evidence/output/mrt.md).
+- **Import GTFS ZIP** opens an authorised local Singapore rail timetable (up to 16 MiB). It shows up to three matching fixed departures in the next 90 minutes, based on the current time even when comparing regular hours. It does not use frequency templates or provide live delays. **Remove file**, leave the MRT view or reload to clear it. No timetable is uploaded or saved.
+- **All stops** returns to the site map. Share a station and direction using the URL, for example `#site/1839626476/EW14`. The link contains no imported data.
+
 ## Run
 
 Use Node 22.18+ (tested with Node 22). From the repository root:
@@ -44,6 +52,7 @@ The planner stores **drafts only** in browser local storage. Each entry is an am
 uv run --with playwright python 03_review/smoke.py
 uv run --with playwright python 03_review/services_smoke.py
 uv run --with playwright python 03_review/simulation_smoke.py
+uv run --with playwright python 03_review/mrt_smoke.py
 python -I _tools/links.py
 ```
 

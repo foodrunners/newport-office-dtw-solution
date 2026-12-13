@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { MrtBoard } from "./mrt-board";
+import { codes, stations } from "./mrt";
 import { Bus, TrainFront, Building2, Plus, Minus, LocateFixed, ArrowUpRight } from "lucide-react";
 import d from "../../01_evidence/output/district.json" with { type: "json" };
 const points = (p: number[][]) => p.map((v) => v.join(",")).join(" ");
@@ -17,10 +19,54 @@ const paths = streets
 function length(p: number[][]) {
   return p.slice(1).reduce((l, [x, z], i) => l + Math.hypot(x - p[i][0], z - p[i][1]), 0);
 }
-export function Site({ stop }: { stop: string }) {
+const baseMap = (
+  <>
+    <g fill="#d6dfe0" stroke="#c6d2d4" strokeWidth="0.7">
+      {d.buildings.map((p) => (
+        <polygon key={points(p)} points={points(p)} />
+      ))}
+    </g>
+    {[true, false].map((outline) => (
+      <g
+        key={String(outline)}
+        stroke={outline ? "#d3dedf" : "#ffffff"}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        fill="none"
+      >
+        {d.roads.map((r) => (
+          <polyline key={points(r.p)} points={points(r.p)} strokeWidth={r.width + (outline ? 2 : 0)} />
+        ))}
+      </g>
+    ))}
+    {paths.map((r, i) => {
+      const p = r.p[0][0] > r.p[r.p.length - 1][0] ? [...r.p].reverse() : r.p;
+      return (
+        <g key={r.name}>
+          <path id={`road${i}`} d={`M${points(p)}`} fill="none" />
+          <text fontSize={9} fill="#556d75" dy="3" textAnchor="middle">
+            <textPath href={`#road${i}`} startOffset={r.name === "Tanjong Pagar Road" ? "32%" : "50%"}>
+              {r.name}
+            </textPath>
+          </text>
+        </g>
+      );
+    })}
+    <polygon points={points(d.podium)} fill="#39b8a8" stroke="#0d6667" strokeWidth={1.5} />
+    <polygon points={points(d.shaft)} fill="#116b6f" />
+  </>
+);
+export function Site({ stop, next }: { stop: string; next?: string }) {
   const [zoom, setZoom] = useState(1);
   const sel = d.stops.find((s) => String(s.id) === stop)?.id ?? 0;
   const active = d.stops.find((s) => s.id === sel);
+  const code = codes.find((c) => stations[c].entrance === sel);
+  if (code)
+    return (
+      <MrtBoard code={code} next={next}>
+        {baseMap}
+      </MrtBoard>
+    );
   const [cx, cz] = active ? active.p : [0, -104];
   const span = 660 / zoom;
   const center = () => {
@@ -35,46 +81,7 @@ export function Site({ stop }: { stop: string }) {
           viewBox={`${cx - span / 2} ${cz - span / 2} ${span} ${span}`}
           aria-label="North-up street context and transport stops around Newport Plaza"
         >
-          <g fill="#d6dfe0" stroke="#c6d2d4" strokeWidth="0.7">
-            {d.buildings.map((p) => (
-              <polygon key={points(p)} points={points(p)} />
-            ))}
-          </g>
-          {[true, false].map((outline) => (
-            <g
-              key={String(outline)}
-              stroke={outline ? "#d3dedf" : "#ffffff"}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              fill="none"
-            >
-              {d.roads.map((r) => (
-                <polyline
-                  key={points(r.p)}
-                  points={points(r.p)}
-                  strokeWidth={r.width + (outline ? 2 : 0)}
-                />
-              ))}
-            </g>
-          ))}
-          {paths.map((r, i) => {
-            const p = r.p[0][0] > r.p[r.p.length - 1][0] ? [...r.p].reverse() : r.p;
-            return (
-              <g key={r.name}>
-                <path id={`road${i}`} d={`M${points(p)}`} fill="none" />
-                <text fontSize={9} fill="#556d75" dy="3" textAnchor="middle">
-                  <textPath
-                    href={`#road${i}`}
-                    startOffset={r.name === "Tanjong Pagar Road" ? "32%" : "50%"}
-                  >
-                    {r.name}
-                  </textPath>
-                </text>
-              </g>
-            );
-          })}
-          <polygon points={points(d.podium)} fill="#39b8a8" stroke="#0d6667" strokeWidth={1.5} />
-          <polygon points={points(d.shaft)} fill="#116b6f" />
+          {baseMap}
           <g transform={`scale(${1 / zoom})`}>
             <rect x={-45} y={-61} width={90} height={23} rx={5} fill="#113340" />
             <text x={0} y={-46} fontSize={12} fontWeight={700} fill="white" textAnchor="middle">
@@ -133,6 +140,13 @@ export function Site({ stop }: { stop: string }) {
       <aside>
         <p className="kicker">Nearby transport</p>
         <h1>Site map</h1>
+        <a className="mrt-start" href={`#site/${stations.CC32.entrance}`} aria-label="Explore MRT">
+          <TrainFront size={20} />
+          <span>
+            Explore MRT<small>Station hours &amp; train demo</small>
+          </span>
+          <ArrowUpRight size={18} />
+        </a>
         <p className="muted">
           Selected stops and entrances. Distances are straight lines from the model origin, not walking
           routes.
@@ -163,8 +177,8 @@ export function Site({ stop }: { stop: string }) {
           </button>
         ))}
         <p className="note">
-          OSM snapshot · 13 Dec 2026. Station operation is unverified. No live LTA arrivals or vehicle
-          positions.
+          OSM snapshot · 13 Dec 2026. Pick an MRT entrance for regular train times. No live arrivals or
+          vehicle positions.
         </p>
         <a className="inline" href="#building">
           Open building <ArrowUpRight size={15} />

@@ -36,3 +36,23 @@ for i in (410478304,410460026,13987546455,1839626476):
 path = Path(__file__).resolve().parents[1] / '01_evidence/output/district.json'
 path.write_text(json.dumps(out, separators=(',', ':'), ensure_ascii=False)+'\n', encoding='utf-8')
 print(len(out['roads']), 'road lines;', len(out['buildings']), 'context outlines;', len(out['stops']), 'stops')
+
+# Preserve OSM forward orientation; a station entrance is never a train stop.
+by_id = {w['id']: w for w in ways}
+
+def local_track(way_id, stop_id):
+    way = by_id[way_id]
+    assert way['tags']['railway:preferred_direction'] == 'forward'
+    assert nodes[stop_id]['tags']['public_transport'] == 'stop_position'
+    ids = [i for i in way['nodes'] if max(map(abs, xy(i))) <= 620]
+    assert ids and way['nodes'][way['nodes'].index(ids[0]):][:len(ids)] == ids
+    return dict(way=way_id, stop=stop_id, at=ids.index(stop_id), p=[xy(i) for i in ids])
+
+rail = dict(origin=origin, credit=out['credit'], date=out['date'], stations={
+    'CC32': dict(entrance=13987546455, tracks=[local_track(1537521199, 4896824813),
+                                               local_track(1537521198, 12849271708)]),
+    'EW15': dict(entrance=1839626476, tracks=[local_track(1347519880, 7684365293),
+                                              local_track(1347519881, 7684365292)]),
+})
+path.with_name('rail.json').write_text(json.dumps(rail, separators=(',', ':'), ensure_ascii=False)+'\n', encoding='utf-8')
+print(len(rail['stations']), 'rail stations with directional tracks')

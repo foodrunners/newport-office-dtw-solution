@@ -1,5 +1,11 @@
 pass
-# Review · Level 8 simulation
+# Review · Nearby MRT
+
+- Tested the single-file build offline. `npm run check` passed (32 tests), as did all four Chrome walkthroughs and the ICM link check. Exercised station and direction links, keyboard playback, stop and entrance selection, midnight rollover, holiday warnings, reload and return to the site map. The MRT test ran with WebGL disabled and a non-Singapore browser time zone. Checked the import control at ten widths from 320 to 1280 px, and the map on a short screen. Inspected desktop, narrow phone and imported timetable captures. Small street labels are for context, not navigation.
+- Cross-checked 36 displayed times in the standalone review copy against the saved SMRT tables for four directions and three regular day patterns, including the later short workings and airport connection. Demo positions come from interpolating mapped track segments, not from the timetable. No live service, train position or walking-route claims.
+- Tested a synthetic GTFS fixture in the inline worker and rejection of invalid and oversized files. Removal, reload and leaving the MRT view cleared the schedule. No HTTP requests, console errors or local storage entries in those offline checks. Before relying on individual departures, validate stop identities, coverage and exceptions against an authorised Singapore timetable. A live connection would need a separately approved data source.
+
+## Level 8 simulation
 
 - Tested `dist/index.html` as a local file. `npm run check` passed (24 Node tests), and the architecture, M&E and simulation Chrome walkthroughs passed without browser errors. No runtime network requests in the simulation walkthrough. Tested play/pause, keyboard stepping, reload, navigation back to the M&E path, seven viewport widths from 320 to 1280 and a 1440 px desktop. Inspected the phone and desktop captures. The route-fit calculation now includes its zone stamp.
 - Checked all seven downloadable CSVs against the same 45 proposed IDs at 193 instants per case. A separate run with WebGL disabled exported 60,795 records in total. During controller loss the chart omits the reference across affected trends, marks the gap and does not connect samples across it. The independent thermal counter remains visible. Recovered readings preserve the system history.

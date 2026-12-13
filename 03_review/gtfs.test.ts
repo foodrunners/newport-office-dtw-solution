@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { test } from "node:test";
+import { strToU8, zipSync } from "fflate";
+
+// Deliberately fictional GTFS for parser tests, never shipped as service information.
+const files: Record<string, string> = {
+  agency: "agency_timezone,agency_name\nAsia/Singapore,Fixture",
+  routes: "route_id,route_type\ncc,1\new,1\nbus,3",
+  stops: `stop_id,stop_name,parent_station
+cc,Prince Edward Road,
+p,"Platform, 1",cc
+w,CC31 Cantonment MRT Station,
+e,Marina Bay,
+t,EW15,
+r,Raffles Place,
+o,Outram Park,`,
+  calendar: `service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+regular,1,1,1,1,1,0,0,20261201,20261231`,
+  calendar_dates: `service_id,date,exception_type
+regular,20261214,2
+extra,20261214,1`,
+  trips: `route_id,trip_id,service_id,trip_headsign
+cc,one,regular,"Loop, clockwise"
+cc,two,extra,Special
+cc,back,regular,Return
+ew,late,regular,Eastbound`,
+  stop_times: `trip_id,stop_id,stop_sequence,departure_time,pickup_type,timepoint
+one,w,15,09:08:00,,1
+one,p,10,09:06:00,,1
+two,p,3,9:12:00,,1
+two,w,4,09:15:00,,1
+back,p,1,09:00:00,,1
+back,e,2,09:05:00,,1
+late,t,1,24:03:00,,1
+late,r,2,24:05:00,,1`,
+};
+function zip(data = files) {
+  return zipSync(
+    Object.fromEntries(
+      Object.entries(data).map(([k, v]) => [`${k}.txt`, strToU8(`\ufeff${v.replaceAll("\n", "\r\n")}`)]),
+    ),
+  );
+}
+async function reader() {
+  assert.ok(existsSync("02_build/output/gtfs.ts"), "Missing GTFS reader");
+  return import("../02_build/output/gtfs.ts");
+}
+
+test("fixed GTFS departures resolve station parents, adjacent stops, exception days and past midnight", async () => {
+  const { parseSchedule, upcoming } = await reader();
+  const feed = parseSchedule(zip());
+  const query = (time: string, station: "CC32" | "EW15", direction: 0 | 1) =>
+    upcoming(feed, Date.parse(`${time}+08:00`), station, direction);
+  assert.deepEqual(
+    query("2026-12-14T09:00:00", "CC32", 0).map((v) => v.time),
+    ["09:12"],
+  );
+  assert.deepEqual(
+    query("2026-12-15T08:59:00", "CC32", 0).map((v) => v.time),
+    ["09:06"],
+  );
+  assert.deepEqual(
+    query("2026-12-15T08:59:00", "CC32", 1).map((v) => v.time),
+    ["09:00"],
+  );
+  assert.equal(query("2026-12-16T00:02:10", "EW15", 1)[0].wait, 1);
+  assert.equal(query("2026-12-16T00:04:00", "EW15", 1).length, 0);
+  assert.equal(query("2027-01-05T09:00:00", "CC32", 0).length, 0);
+});
+
+test("templates, approximate calls and unavailable boarding are never announced as departures", async () => {
+  const { parseSchedule, upcoming } = await reader();
+  const at = Date.parse("2026-12-15T08:59:00+08:00");
+  for (const change of [
+    { frequencies: "trip_id,start_time,end_time,headway_secs\none,07:00:00,10:00:00,240" },
+    { stop_times: files.stop_times.replace("09:06:00,,1", "09:06:00,,0") },
+    { stop_times: files.stop_times.replace("09:06:00,,1", "09:06:00,1,1") },
+    { feed_info: "feed_publisher_name,feed_end_date\nTest,20261214" },
+    { stop_times: `${files.stop_times}\none,unknown,12,09:07:00,,1` },
+  ] as Record<string, string>[])
+    assert.equal(upcoming(parseSchedule(zip({ ...files, ...change })), at, "CC32", 0).length, 0);
+});
+
+test("invalid GTFS data fails closed rather than inferring service", async () => {
+  const { parseSchedule } = await reader();
+  for (const change of [
+    { calendar: files.calendar.replace("20261201", "bogus") },
+    { agency: files.agency.replace("Asia/Singapore", "Europe/Paris") },
+    { stop_times: files.stop_times.replace("09:06:00", "09:65:00") },
+    { stop_times: files.stop_times.replace("one,w,15", "one,w,10") },
+    { routes: "route_id,route_type\ncc,3\new,3" },
+  ] as Record<string, string>[])
+    assert.throws(() => parseSchedule(zip({ ...files, ...change })));
+  assert.throws(() => parseSchedule(new Uint8Array([1, 2, 3])));
+});
+
+test("plain adjacent names and upstream Singapore MRT labels resolve to codes, not raw names", async () => {
+  const { parseSchedule } = await reader();
+  const feed = parseSchedule(
+    zip({ ...files, stops: files.stops.replace("CC31 Cantonment MRT Station", "Cantonment") }),
+  );
+  assert.equal(feed.entries.filter((e) => e.next === "CC31").length, 2);
+});
+
+test("departure ordering uses exact seconds across midnight, not rounded minute counts", async () => {
+  const { parseSchedule, upcoming } = await reader();
+  const feed = parseSchedule(
+    zip({
+      ...files,
+      trips: `${files.trips}\new,early,regular,Eastbound`,
+      stop_times: `${files.stop_times.replace("24:03:00", "24:00:10")}\nearly,t,1,23:59:55,,1\nearly,r,2,24:02:00,,1`,
+    }),
+  );
+  const trips = upcoming(feed, Date.parse("2026-12-15T23:59:50+08:00"), "EW15", 1);
+  assert.deepEqual(
+    trips.map((t) => [t.time, t.nextDay]),
+    [
+      ["23:59", false],
+      ["00:00", true],
+    ],
+  );
+});

@@ -1,5 +1,9 @@
 pass
-# Build gate · Level 8 simulation
+# Build gate · Nearby MRT
+
+`npm run check` on Node 22.23.1 passed: Biome, strict TypeScript, 32 Node tests and the single-file build. Tests cover track orientation, entrance separation, train movement, Singapore service dates and local timetable parsing. The ZIP reader uses `fflate` 0.8.4 as a direct dependency, with its worker inlined for offline use. `npm ls` resolved the installed dependencies. The two existing Lucide client-directive warnings remain.
+
+## Level 8 simulation
 
 `npm run check` passed on Node 22.23.1, including strict TypeScript, 24 Node tests and the single-file Vite build. The simulation reuses the proposed point schedule without amending its definitions or writing to any shared system. No new dependencies.
 
