@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { ZoneTrends, Readiness, type StudyControl } from "./building-trends";
 import { ZoneInvestigation } from "./building-investigation";
 import { ZoneHistorian } from "./building-historian";
+import { SelectedGreenIndicator } from "./building-green";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -301,6 +302,7 @@ export function Building({
             <ZoneHistorian zone={zone} deviceId={device?.id ?? active} />
           </>
         )}
+        <SelectedGreenIndicator />
         <Readiness />
         <Context />
       </aside>

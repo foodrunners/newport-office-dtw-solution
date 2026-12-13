@@ -1,4 +1,18 @@
-import { ExternalLink, Unplug } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, Download, ExternalLink, Unplug } from "lucide-react";
+import {
+  buildGreenMarkExport,
+  evaluateGreenMarkEvidence,
+  greenMarkIndicators,
+  greenMarkProbes,
+  resolveGreenMarkIndicator,
+  resolveGreenMarkProbe,
+  validateGreenMarkExport,
+  type GreenMarkIndicatorId,
+  type GreenMarkProbeId,
+} from "./green-mark";
+import "./green.css";
+
 export const layers = [
   {
     label: "Operational",
@@ -23,7 +37,41 @@ export const layers = [
     ],
   },
 ];
-export function Green() {
+
+function idForName(metric: string): GreenMarkIndicatorId {
+  return greenMarkIndicators.find((i) => i.name === metric)?.id ?? "iaq";
+}
+
+function downloadReadinessPack(indicatorId: GreenMarkIndicatorId, probeId: GreenMarkProbeId) {
+  const evaluation = evaluateGreenMarkEvidence(indicatorId, probeId);
+  const pack = buildGreenMarkExport(evaluation, new Date().toISOString());
+  if (!validateGreenMarkExport(pack).valid) return;
+  const anchor = document.createElement("a");
+  anchor.href = URL.createObjectURL(
+    new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" }),
+  );
+  anchor.download = `newport-green-mark-${indicatorId}-${probeId}.json`;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(anchor.href), 1500);
+}
+
+export function Green({ selected, probe }: { selected?: string; probe?: string }) {
+  const [indicatorId, setIndicatorId] = useState<GreenMarkIndicatorId>(
+    () => resolveGreenMarkIndicator(selected).id,
+  );
+  const [probeId, setProbeId] = useState<GreenMarkProbeId>(() => resolveGreenMarkProbe(probe));
+
+  useEffect(() => {
+    if (selected) setIndicatorId(resolveGreenMarkIndicator(selected).id);
+    if (probe) setProbeId(resolveGreenMarkProbe(probe));
+  }, [selected, probe]);
+
+  const evaluation = useMemo(
+    () => evaluateGreenMarkEvidence(indicatorId, probeId),
+    [indicatorId, probeId],
+  );
+  const ind = evaluation.indicator;
+
   return (
     <main className="paper">
       <div className="wrap">
@@ -34,21 +82,173 @@ export function Green() {
           certification score.
         </p>
         <div className="alert">
-          <Unplug size={18} /> No digital feeds connected. Equipment concepts and budget lines do not
-          count as evidence.
+          <Unplug size={18} /> No digital feeds connected. Equipment concepts, simulated readings and
+          budget lines do not count as evidence.
         </div>
-        <a className="inline" href="#review/green">Review evidence requirements →</a>
+        <a className="inline" href="#review/green">
+          Review evidence requirements →
+        </a>
+
+        <section
+          className="gm-drill"
+          data-gm-status={evaluation.status}
+          aria-label="Green Mark selected indicator drill-down"
+        >
+          <div className="gm-drill-head">
+            <div>
+              <span className="gm-badge">{evaluation.badgeText}</span>
+              <h2>
+                {ind.name} · {ind.layer}
+              </h2>
+              <p className="muted">
+                Proposed owner: {ind.proposedOwner} · Study readiness gate only · No certification or
+                credit claimed
+              </p>
+            </div>
+            <div className="gm-drill-actions">
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => downloadReadinessPack(indicatorId, probeId)}
+              >
+                <Download size={16} /> Export readiness JSON
+              </button>
+              <a
+                className="inline"
+                href={`#building/8/${ind.primaryRoute.layer}/${ind.primaryRoute.zone}/${ind.primaryRoute.deviceId}`}
+              >
+                Open in Building 3D <ArrowUpRight size={15} />
+              </a>
+            </div>
+          </div>
+
+          <div className="gm-drill-controls">
+            <label>
+              Selected indicator
+              <select
+                aria-label="Selected indicator"
+                value={indicatorId}
+                onChange={(e) => setIndicatorId(e.target.value as GreenMarkIndicatorId)}
+              >
+                {greenMarkIndicators.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} ({item.layer})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Evidence gate test case
+              <select
+                aria-label="Evidence gate test case"
+                value={probeId}
+                onChange={(e) => setProbeId(e.target.value as GreenMarkProbeId)}
+              >
+                {greenMarkProbes.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="gm-drill-grid">
+            <div className="gm-subcard">
+              <h3>Scoped coverage &amp; boundary</h3>
+              <p>
+                <b>Coverage:</b> {evaluation.scopedCoverage.coverageRatio}
+              </p>
+              <p>
+                <b>Scope:</b> {evaluation.scopedCoverage.scopeLabel}
+              </p>
+              <p>
+                <b>Boundary:</b> {ind.boundary}
+              </p>
+              <p>
+                <b>Proposed sources:</b> {ind.proposedSources.join("; ")}
+              </p>
+            </div>
+            <div className="gm-subcard">
+              <h3>Rejection / withholding reasons</h3>
+              <ul>
+                {evaluation.rejectionReasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+              <p className="muted">
+                <b>Next step:</b> {evaluation.nextAction}
+              </p>
+            </div>
+          </div>
+
+          <table className="gm-table">
+            <thead>
+              <tr>
+                <th scope="col">Required metric</th>
+                <th scope="col">Expected unit</th>
+                <th scope="col">Test case observation</th>
+                <th scope="col">Gate status (text)</th>
+                <th scope="col">Detail</th>
+              </tr>
+            </thead>
+            <tbody>
+              {evaluation.metricChecks.map((check) => (
+                <tr key={check.key}>
+                  <th scope="row">{check.label}</th>
+                  <td data-label="Expected unit">
+                    <code>{check.expectedUnit}</code>
+                  </td>
+                  <td data-label="Observation">{check.observed}</td>
+                  <td data-label="Status">
+                    <b>{check.statusText}</b>
+                  </td>
+                  <td data-label="Detail">{check.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <div className="gm-links">
+            <a
+              className="inline"
+              href={`#review/assets/${ind.primaryRoute.deviceId}/${ind.primaryRoute.zone}/${ind.primaryRoute.layer}`}
+            >
+              Inspect {ind.primaryRoute.deviceId} in Service register →
+            </a>
+            {ind.id === "iaq" && (
+              <a className="inline" href="#review/data">
+                Test L08-IAQ.CO2 reading quality validator →
+              </a>
+            )}
+            <a className="inline" href="#review/green">
+              Open full 10-indicator evidence matrix →
+            </a>
+          </div>
+        </section>
+
         <div className="columns">
           {layers.map((g) => (
             <section key={g.label} className="box">
               <h2>{g.label}</h2>
               <p className="muted">{g.scope}</p>
-              {g.items.map(([metric, need]) => (
-                <div key={metric} className="metric" data-indicator={metric}>
-                  <b>{metric}</b>
-                  <p>{need}</p>
-                </div>
-              ))}
+              {g.items.map(([metric, need]) => {
+                const id = idForName(metric);
+                return (
+                  <div
+                    key={metric}
+                    className="metric"
+                    data-indicator={metric}
+                    data-selected={indicatorId === id ? "true" : undefined}
+                  >
+                    <b>{metric}</b>
+                    <p>{need}</p>
+                    <a className="metric-link" href={`#green/${id}/${probeId}`}>
+                      {indicatorId === id ? "Selected in evidence gate" : "Inspect in evidence gate →"}
+                    </a>
+                  </div>
+                );
+              })}
             </section>
           ))}
         </div>

@@ -142,3 +142,29 @@ test("loopback exposes read-only synthetic maintenance history and rejects write
   }
   assert.equal((await fetch(api, { headers: { Origin: "https://example.org" } })).status, 403);
 });
+
+test("loopback exposes read-only Green Mark readiness summary without certification claims", async (t) => {
+  const { greenMarkSummary } = await import("../02_build/output/green-mark.ts");
+  const { server, url } = await start("<head></head><body>test</body>");
+  t.after(() => {
+    server.close();
+  });
+
+  const api = `${url}api/v1/green-mark/summary`;
+  const res = await fetch(api);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  const body = (await res.json()) as {
+    schema: string;
+    certificationClaim: boolean;
+    qualifiedForVerification: boolean;
+    indicatorCount: number;
+  };
+  assert.equal(body.schema, "newport.green-mark-summary.v1");
+  assert.equal(body.certificationClaim, false);
+  assert.equal(body.qualifiedForVerification, false);
+  assert.equal(body.indicatorCount, 10);
+  assert.deepEqual(body, greenMarkSummary());
+  assert.equal((await fetch(api, { method: "POST" })).status, 405);
+  assert.equal((await fetch(api, { headers: { Origin: "https://example.org" } })).status, 403);
+});

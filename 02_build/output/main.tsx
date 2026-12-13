@@ -96,7 +96,7 @@ function App() {
         ):section === "site" ? (
           <Site stop={sub} next={item} />
         ) : section === "green" ? (
-          <Green />
+          <Green selected={sub} probe={item} />
         ) : section === "cost" ? (
           <Planner key={sub} asset={assets.find((a) => a.id === sub)?.id} />
         ) : (

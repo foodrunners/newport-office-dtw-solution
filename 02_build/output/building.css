@@ -909,3 +909,79 @@
   color: var(--muted);
   font-size: 12px;
 }
+.b-gm-selected {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 17px;
+  min-width: 0;
+}
+.b-gm-selected h2 {
+  font-size: 19px;
+}
+.b-gm-pill {
+  color: #5d3d14;
+  background: #faecd8;
+  padding: 4px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.b-gm-controls {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0;
+}
+.b-gm-controls select {
+  font-size: 13px;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: 7px;
+  max-width: 100%;
+  min-width: 0;
+}
+.b-gm-card {
+  background: #fdf8f0;
+  border: 1px solid var(--line);
+  border-left: 4px solid #9c5a18;
+  border-radius: 7px;
+  padding: 10px 11px;
+  margin-bottom: 10px;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.b-gm-card[data-gm-status="rejected-incompatible"],
+.b-gm-card[data-gm-status="rejected-partial"] {
+  border-left-color: #9c3424;
+  background: #fdf4f2;
+}
+.b-gm-card[data-gm-status="rehearsal-schema-pass"] {
+  border-left-color: var(--sea);
+  background: #f5faf9;
+}
+.b-gm-card h3 {
+  font-size: 14px;
+  margin: 0;
+}
+.b-gm-meta {
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 0;
+  color: var(--muted);
+}
+.b-gm-reasons {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.4;
+  display: grid;
+  gap: 4px;
+}
+.b-gm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

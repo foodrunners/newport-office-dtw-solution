@@ -9,6 +9,7 @@ import {
 } from "./historian.ts";
 import { openHistorianStore, type OpenStoreOptions } from "./historian-store.ts";
 import { validateRegisterGeometry } from "./geometry-validation.ts";
+import { greenMarkSummary } from "./green-mark.ts";
 import { ifcCrosswalkSummary } from "./ifc-crosswalk.ts";
 import { maintenanceSummary } from "./investigation.ts";
 import { parseCanonicalUtc } from "./observation.ts";
@@ -37,6 +38,7 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
     ifcCrosswalk: ifcCrosswalkSummary(),
   });
   const maintenanceSummaryJson = JSON.stringify(maintenanceSummary());
+  const greenMarkSummaryJson = JSON.stringify(greenMarkSummary());
 
   const server = createServer((req, res) => {
     const host = `127.0.0.1:${req.socket.localPort}`;
@@ -77,6 +79,8 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
       send(200, "application/json; charset=utf-8", bimGisSummaryJson);
     } else if (url.pathname === "/api/v1/investigation/maintenance" && url.search === "") {
       send(200, "application/json; charset=utf-8", maintenanceSummaryJson);
+    } else if (url.pathname === "/api/v1/green-mark/summary" && url.search === "") {
+      send(200, "application/json; charset=utf-8", greenMarkSummaryJson);
     } else if (url.pathname === "/api/v1/historian/scenarios" && url.search === "") {
       send(200, "application/json; charset=utf-8", catalogJson);
     } else if (url.pathname === "/api/v1/historian/points") {

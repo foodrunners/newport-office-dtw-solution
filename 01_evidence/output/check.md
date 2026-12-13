@@ -1,5 +1,9 @@
 pass
-# Evidence gate · operational investigation & read-only synthetic maintenance log
+# Evidence gate · Green Mark selected indicator & readiness gate
+
+Pass for a selectable Green Mark v7 readiness indicator panel inside Building, per-indicator metric/coverage/source/boundary drill-down (`#green/<indicator>/<probe>`), deterministic evidence-gate tests (no live feed, simulated input rejected, partial coverage withheld, incompatible units/boundary rejected, missing observation gaps withheld, and synthetic schema rehearsal explicitly not real evidence) and an honest JSON readiness pack (`schema: "newport.green-mark-readiness-export.v1"`). Derived strictly from the reviewed [Green Mark evidence matrix](green-mark-evidence.md) and proposed [Level 8 point schedule](level-8-services.md). Every evaluation and export enforces `containsRealEvidence: false`, `qualifiedForVerification: false`, `certificationClaim: false` and `wholeBuildingValid: false`; simulated readings and L8/L9 study slices never count as real Green Mark evidence or certification credit.
+
+## Operational investigation & read-only synthetic maintenance log
 
 Pass for deterministic operational investigation against the reviewed [Level 8 simulation](simulation.md), proposed [service paths](level-8-services.md) and a read-only synthetic maintenance log (`SYNTH-WO-` study records) only. Separates fan run proof (`FAN_RUN`) from command echo (`FAN_REQ`), local zone restrictions (`VAV-SE`, `RLY-SE`) from shared air-handler (`L08-AHU`) or common chilled-water (`CHW`) faults, and controller observation outages (`DDC.COMMS = Lost`, `quality = "missing"`) from scheduled unoccupied inactivity (`DDC.COMMS = Available`, `quality = "inactive"`). Findings are explicitly stamped `provenance: "simulated-study"`, `liveAlarmState: false`, `autoDispatch: false`, `acknowledgementEnabled: false`, remain independent of directional airflow arrows and real BMS alarms, and never imply live plant status or CMMS write access.
 

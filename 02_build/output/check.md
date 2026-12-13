@@ -1,5 +1,9 @@
 pass
-# Build gate · operational investigation & read-only synthetic maintenance log
+# Build gate · Green Mark selected indicator & readiness gate
+
+`npm run check` passed on Node 22.23.1: 72 files linted cleanly with Biome, strict TypeScript, 73/73 Node tests and the standalone Vite single-file build (`dist/index.html`). No new npm dependencies. Adds pure Green Mark evidence evaluator, 10-indicator catalog and export validator (`green-mark.ts`), read-only `GET /api/v1/green-mark/summary` loopback endpoint (`local.ts`), Building selected indicator panel (`building-green.tsx`), enhanced `#green/<indicator>/<probe>` drill-down (`green.tsx`, `green.css`), and routing support (`main.tsx`). Covers unconnected, simulated-only, partial-coverage, incompatible-boundary, missing-gap and synthetic-rehearsal test cases while enforcing `containsRealEvidence: false`, `qualifiedForVerification: false` and `certificationClaim: false`. Vite still ignores two Lucide `use client` directives.
+
+## Operational investigation & read-only synthetic maintenance log
 
 `npm run check` passed on Node 22.23.1: 68 files linted cleanly with Biome, strict TypeScript, 69/69 Node tests and the standalone Vite single-file build (`dist/index.html`). No new npm dependencies. Adds pure diagnostic engine and read-only synthetic maintenance log validator (`investigation.ts`), read-only `GET /api/v1/investigation/maintenance` loopback endpoint rejecting POST/PUT/PATCH/DELETE with 405 (`local.ts`), Building operational investigation panel (`building-investigation.tsx`) with text-first status badges and preset comparisons, and `#review/investigation` drill-down (`review-investigation.tsx`) connecting exception → evidence → trend → equipment served with offline/loopback outage retry and synthetic JSON export. Directional airflow arrows remain independent. Vite still ignores two Lucide `use client` directives.
 
