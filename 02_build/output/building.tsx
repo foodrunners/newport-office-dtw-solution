@@ -171,7 +171,7 @@ function Guide() {
           — inspect geometry bounds, service chain and synthetic IFC crosswalk.
         </li>
         <li>
-          <a className="inline b-guide-link" href="#review/investigation/SE/ahu_trip/660">
+          <a className="inline b-guide-link" href="#review/investigation/fan/SE/660">
             Operational investigation
           </a>{" "}
           — compare fan run proof vs command echo, outage vs inactivity and read-only maintenance
@@ -261,7 +261,7 @@ function Detail({ level, active, zone }: { level: number; active?: string; zone:
           Trace Level 8 services <ArrowUpRight size={16} />
         </a>
       )}
-      <h3>Mechanical & electrical</h3>
+      <h2 className="b-sub-h2">Mechanical & electrical</h2>
       {assets
         .filter((a) => a.level === level)
         .map((a) => {

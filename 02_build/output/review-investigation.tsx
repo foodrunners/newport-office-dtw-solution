@@ -255,7 +255,7 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
           </div>
 
           <h2>Fan proof vs command echo</h2>
-          <table>
+          <table aria-label="Fan proof vs command echo">
             <thead>
               <tr>
                 <th scope="col">AHU</th>
@@ -285,7 +285,7 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
           </table>
 
           <h2>Zone vs shared comparison ({report.sgt} SGT)</h2>
-          <table>
+          <table aria-label="Zone vs shared comparison">
             <thead>
               <tr>
                 <th scope="col">Zone</th>
@@ -321,7 +321,7 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
           </table>
 
           <h2>Diagnostic evidence checks</h2>
-          <table>
+          <table aria-label="Diagnostic evidence checks">
             <thead>
               <tr>
                 <th scope="col">Check</th>
@@ -428,7 +428,7 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
               “Show all study records” to inspect the full read-only study log.
             </p>
           ) : (
-            <table className="inv-maint-table">
+            <table className="inv-maint-table" aria-label="Read-only synthetic maintenance history">
               <thead>
                 <tr>
                   <th scope="col">Study ID</th>

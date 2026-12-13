@@ -46,7 +46,7 @@ export function RailPanel({ code, way }: RailChoice) {
       <p className="muted">
         Exit {exit.ref} · ~{Math.round(Math.hypot(...exit.p))} m straight-line from Newport
       </p>
-      <h3>Train towards</h3>
+      <h2>Train towards</h2>
       <div className="b-options">
         {directions[code].map((d, i) => (
           <a

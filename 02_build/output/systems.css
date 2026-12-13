@@ -265,9 +265,11 @@
   color: var(--route);
   margin-bottom: 6px;
 }
+.service-tree h3,
 .trace-panel h4 {
   margin: 12px 0 5px;
   font-size: 12px;
+  letter-spacing: 0;
   color: #48616e;
 }
 .trace-panel .muted {

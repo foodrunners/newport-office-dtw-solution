@@ -43,7 +43,7 @@ function Replay() {
         <label>Replay case<select aria-label="Replay case" value={example} onChange={(e) => setExample(e.target.value)}>
           {cases.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
         </select></label>
-        <label>Sample age · {age} s<input aria-label="Sample age" type="range" min={0} max={120}
+        <label>Sample age · {age} s<input aria-label="Sample age" aria-valuetext={`${age} seconds (${age >= 60 ? "expired" : "fresh"})`} type="range" min={0} max={120}
           value={age} onChange={(e) => setAge(Number(e.target.value))} /></label>
         <output>{result.state === "accepted" ? `${result.value} ppm · accepted fixture` : `Withheld · ${result.state}`}</output>
       </div>

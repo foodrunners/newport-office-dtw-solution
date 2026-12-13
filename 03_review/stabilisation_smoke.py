@@ -11,6 +11,8 @@ shots.mkdir(parents=True, exist_ok=True)
 
 ROUTES = [
     "",
+    "#building/8",
+    "#building/9",
     "#building/8/cooling/SE/L08-AHU",
     "#building/mrt/EW15/EW14",
     "#systems/cooling/SE/L08-AHU",
@@ -22,7 +24,7 @@ ROUTES = [
     "#green/iaq/unconnected",
     "#cost",
     "#review/assets/L08-AHU",
-    "#review/investigation/SE/ahu_trip/660",
+    "#review/investigation/fan/SE/660",
     "#review/historian/recovery/L08-IAQ.CO2",
     "#review/data",
     "#review/green",
@@ -65,9 +67,12 @@ with sync_playwright() as p:
     guide.locator("summary").click()
     expect(guide).to_contain_text("No live BMS")
     expect(guide.get_by_role("link", name="L8 cooling cutaway")).to_be_visible()
+    expect(guide.get_by_role("link", name="Operational investigation")).to_have_attribute(
+        "href", "#review/investigation/fan/SE/660"
+    )
     expect(guide.get_by_role("link", name="Changi travel gate")).to_be_visible()
 
-    # 3. Hash transitions while mounted on #review/travel must resync dropdowns and evaluation
+    # 3. Hash transitions while mounted on #review/travel and #green must resync controls
     page.goto(uri + "#review/travel/rail/rail-cancellation/T4", wait_until="load")
     expect(page.locator('[aria-label="Changi corridor mode"]')).to_have_value("rail")
     expect(page.locator('[aria-label="Changi gate test scenario"]')).to_have_value("rail-cancellation")
@@ -77,6 +82,17 @@ with sync_playwright() as p:
     expect(page.locator('[aria-label="Changi gate test scenario"]')).to_have_value("road-missing-segment")
     expect(page.locator('[aria-label="Selected Changi terminal"]')).to_have_value("T1")
     expect(page.locator("[data-trv-status]")).to_have_attribute("data-trv-status", "suppressed-missing-leg")
+
+    page.goto(uri + "#green/eui/partial-coverage", wait_until="load")
+    expect(page.locator('select[aria-label="Selected indicator"]')).to_have_value("eui")
+    expect(page.locator('select[aria-label="Evidence gate test case"]')).to_have_value("partial-coverage")
+    page.goto(uri + "#green/iaq", wait_until="load")
+    expect(page.locator('select[aria-label="Selected indicator"]')).to_have_value("iaq")
+    expect(page.locator('select[aria-label="Evidence gate test case"]')).to_have_value("unconnected")
+    page.goto(uri + "#green/eui/partial-coverage", wait_until="load")
+    page.goto(uri + "#green", wait_until="load")
+    expect(page.locator('select[aria-label="Selected indicator"]')).to_have_value("iaq")
+    expect(page.locator('select[aria-label="Evidence gate test case"]')).to_have_value("unconnected")
 
     # 4. TrainPlayer slider has descriptive aria-valuetext
     page.goto(uri + "#building/mrt/EW15/EW14", wait_until="load")
@@ -105,6 +121,16 @@ with sync_playwright() as p:
                 if (overflow > 2) probs.push(`overflow=${overflow}px`);
                 if (document.querySelectorAll('main').length !== 1) probs.push('main!=1');
                 if (document.querySelectorAll('h1').length < 1) probs.push('no-h1');
+                const headings = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6')).filter(h => {
+                    if (getComputedStyle(h).display === 'none') return false;
+                    const det = h.closest('details');
+                    return !det || det.open;
+                }).map(h => Number(h.tagName[1]));
+                for (let i = 1; i < headings.length; i++) {
+                    if (headings[i] > headings[i - 1] + 1) {
+                        probs.push(`heading-skip(h${headings[i - 1]}->h${headings[i]})`);
+                    }
+                }
                 for (const nav of document.querySelectorAll('nav')) {
                     if (!nav.getAttribute('aria-label') && !nav.getAttribute('aria-labelledby')) {
                         probs.push(`unlabeled-nav(${nav.className})`);
@@ -218,4 +244,4 @@ with sync_playwright() as p:
 
     browser.close()
 
-print("PASS: Stabilisation sweep - keyboard skip-link, ARIA landmarks/labels, secondary nav contrast, travel hash sync, 18-route 1280/390/320px reduced-motion, no-WebGL guidance, operator guide & loopback recovery")
+print("PASS: Stabilisation sweep - keyboard skip-link, ARIA landmarks/labels/headings, secondary nav contrast, travel & green hash sync, 20-route 1280/390/320px reduced-motion, no-WebGL guidance, operator guide & loopback recovery")

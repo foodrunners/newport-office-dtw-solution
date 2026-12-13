@@ -319,7 +319,7 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
             {primary.summary.conflict} · Invalid: {primary.summary.invalid} · Late arrivals: {primary.summary.late} ·
             Deduplicated: {primary.summary.deduplicated} · Quarantined: {primary.summary.quarantined}
           </p>
-          <table>
+          <table aria-label={`Resolved timeline audit for ${primary.current.pointId}`}>
             <thead>
               <tr>
                 <th scope="col">Observed (SGT / UTC)</th>

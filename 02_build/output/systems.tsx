@@ -132,14 +132,14 @@ export function Systems({layerId, zoneId, deviceId, cutaway}: Selection) {
         </div>
         <div className="service-tree">
           {layer === 'cooling' ? <>
-            <h4>Water supply · District to coil</h4>
+            <h3>Water supply · District to coil</h3>
             <div className="trace-steps">{route.steps.slice(0,5).map(step)}</div>
-            <h4>Air supply · From the air handler</h4>
+            <h3>Air supply · From the air handler</h3>
             <div className="trace-steps">{route.steps.slice(5).map(step)}</div>
           </> : <div className="trace-steps">{route.steps.map(step)}</div>}
           {route.branches.length > 0 && (
             <>
-              <h4>{layer === "power" ? "Related branches" : "Other proposed inputs"}</h4>
+              <h3>{layer === "power" ? "Related branches" : "Other proposed inputs"}</h3>
               <div className="trace-branches">{route.branches.map(step)}</div>
             </>
           )}

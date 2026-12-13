@@ -71,10 +71,10 @@ function Departures({ code, way, now }: Choice & { now: number }) {
   const departures = feed ? upcoming(feed, now, code, way) : [];
   return (
     <section className="mrt-import">
-      <h3>
+      <h2>
         {feed ? "Scheduled departures" : "Next trains"}{" "}
         <span>{feed ? "Local GTFS" : "No timetable loaded"}</span>
-      </h3>
+      </h2>
       {feed ? (
         <>
           <p>Via {directions[code][way].next} · next 90 min · now (SGT)</p>
@@ -196,7 +196,7 @@ function Timetable({ code, way }: Choice) {
       <Departures code={code} way={way} now={now} />
       <section className="mrt-times">
         <div className="mrt-head">
-          <h3>Regular hours</h3>
+          <h2>Regular hours</h2>
           <select
             aria-label="Service day pattern"
             value={override}

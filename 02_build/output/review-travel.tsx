@@ -319,7 +319,7 @@ export function TravelGate({
             </p>
           </div>
 
-          <table className="trv-table">
+          <table className="trv-table" aria-label={`Changi ${ev.mode} leg completeness and freshness gates`}>
             <thead>
               <tr>
                 <th scope="col">Required leg</th>

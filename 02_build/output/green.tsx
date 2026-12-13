@@ -62,8 +62,8 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
   const [probeId, setProbeId] = useState<GreenMarkProbeId>(() => resolveGreenMarkProbe(probe));
 
   useEffect(() => {
-    if (selected) setIndicatorId(resolveGreenMarkIndicator(selected).id);
-    if (probe) setProbeId(resolveGreenMarkProbe(probe));
+    setIndicatorId(resolveGreenMarkIndicator(selected).id);
+    setProbeId(resolveGreenMarkProbe(probe));
   }, [selected, probe]);
 
   const evaluation = useMemo(
@@ -182,7 +182,7 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
             </div>
           </div>
 
-          <table className="gm-table">
+          <table className="gm-table" aria-label={`Required metrics for ${ind.name}`}>
             <thead>
               <tr>
                 <th scope="col">Required metric</th>

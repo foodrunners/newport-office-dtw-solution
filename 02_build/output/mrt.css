@@ -42,7 +42,7 @@
 .mrt-key,
 .mrt-files,
 .mrt-extra,
-.mrt-import h3,
+.mrt-import h2,
 .mrt-links {
   display: flex;
   align-items: center;
@@ -311,7 +311,13 @@
 .mrt-import {
   position: relative;
 }
-.mrt-import h3 span {
+.mrt-import h2,
+.mrt-times h2 {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  font-weight: 680;
+}
+.mrt-import h2 span {
   font-size: 12px;
   color: var(--muted);
   font-weight: 500;
@@ -442,7 +448,7 @@
   .mrt-picker a {
     padding: 8px;
   }
-  .mrt-panel .mrt-import h3 {
+  .mrt-panel .mrt-import h2 {
     font-size: 15px;
   }
 }
