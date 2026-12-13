@@ -1,5 +1,9 @@
 pass
-# Build gate · Green Mark selected indicator & readiness gate
+# Build gate · Changi transport leg completeness & freshness gates
+
+`npm run check` passed on Node 22.23.1: 75 files linted cleanly with Biome, strict TypeScript, 79/79 Node tests and the standalone Vite single-file build (`dist/index.html`). No new npm dependencies. Adds pure Changi rail & road gate engine, deterministic fictional scenarios, modality taxonomy and export validator (`transport.ts`), read-only `GET /api/v1/transport/changi` loopback endpoint (`local.ts`, supporting both summary and validated `?mode=&scenario=&terminal=` readback with 400 on bad params, 405 on writes and 403 on external Origin), interactive `#review/travel` leg/freshness gate drill-down with loopback outage/retry and offline zero-network parity (`review-travel.tsx`, `review.tsx`, `review.css`), and readiness links in Building MRT (`building-rail.tsx`, `building.css`) and Site map (`site.tsx`). Preserves existing MRT timetables, local GTFS ZIP worker and draft cost IDs; bus expansion and new OPEX/CAPEX features remain deferred. Vite still ignores two Lucide `use client` directives.
+
+## Green Mark selected indicator & readiness gate
 
 `npm run check` passed on Node 22.23.1: 72 files linted cleanly with Biome, strict TypeScript, 73/73 Node tests and the standalone Vite single-file build (`dist/index.html`). No new npm dependencies. Adds pure Green Mark evidence evaluator, 10-indicator catalog and export validator (`green-mark.ts`), read-only `GET /api/v1/green-mark/summary` loopback endpoint (`local.ts`), Building selected indicator panel (`building-green.tsx`), enhanced `#green/<indicator>/<probe>` drill-down (`green.tsx`, `green.css`), and routing support (`main.tsx`). Covers unconnected, simulated-only, partial-coverage, incompatible-boundary, missing-gap and synthetic-rehearsal test cases while enforcing `containsRealEvidence: false`, `qualifiedForVerification: false` and `certificationClaim: false`. Vite still ignores two Lucide `use client` directives.
 

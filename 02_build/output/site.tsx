@@ -264,9 +264,12 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
             <a className="inline" href="#review/assets">
               Level 8 service register · GeoJSON
             </a>
+            <a className="inline" href="#review/travel">
+              Changi journey &amp; road readiness gates →
+            </a>
             <p className="note">
               OSM snapshot · 13 Dec 2026. Pick an MRT entrance for regular train times. No live
-              arrivals or vehicle positions.
+              arrivals, traffic, airport ETAs or vehicle positions; bus expansion deferred.
             </p>
             <a className="inline" href="#building">
               Open building <ArrowUpRight size={15} />

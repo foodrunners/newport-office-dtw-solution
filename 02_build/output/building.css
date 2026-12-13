@@ -985,3 +985,20 @@
   justify-content: space-between;
   gap: 8px;
 }
+.b-changi-gate {
+  margin-top: 14px;
+  padding: 10px 11px;
+  background: #fdf8f0;
+  border: 1px solid var(--line);
+  border-left: 4px solid #9c5a18;
+  border-radius: 7px;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.b-changi-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.42;
+  color: var(--muted);
+}

@@ -5,6 +5,7 @@ import travel from "../../01_evidence/output/lta-changi.md?raw";
 import { replayFixture } from "./observation";
 import { HistorianDrilldown } from "./review-historian";
 import { InvestigationDrilldown } from "./review-investigation";
+import { TravelGate } from "./review-travel";
 import { Register } from "./service-register";
 import "./review.css";
 
@@ -85,6 +86,7 @@ export function Review({ tab, ...selection }: Selection & { tab: string }) {
     <article>
       {current === "assets" ? <Register {...selection} /> : current === "investigation" ? <InvestigationDrilldown {...selection} /> : current === "historian" ? <HistorianDrilldown {...selection} /> : <>
         {current === "data" && <Replay />}
+        {current === "travel" && <TravelGate {...selection} />}
         <Note text={current === "data" ? data : current === "green" ? green : travel} />
         <a className="inline" href={current === "travel" ? "#site" : current === "green" ? "#green" : "#systems/bms/SE/L08-IAQ"}>
           {current === "travel" ? "Open site map" : current === "green" ? "Open readiness checklist" : "Open SE monitoring path"} →

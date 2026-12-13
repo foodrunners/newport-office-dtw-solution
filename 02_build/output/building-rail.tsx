@@ -68,6 +68,17 @@ export function RailPanel({ code, way }: RailChoice) {
       <a className="inline" href={`#site/${station.entrance}/${dir.nextCode}`}>
         Service hours & timetable <ArrowUpRight size={15} />
       </a>
+      <div className="b-changi-gate">
+        <span className="b-inv-badge">[WITHHELD · NO LIVE FEED]</span>
+        <p className="b-changi-note">
+          <b>Changi travel &amp; road gates:</b> EW15 → Changi is a connection at Tanah Merah
+          (EW4), never a through train. No live ETAs, bus arrivals or traffic connected; rail motion
+          is illustrative only.
+        </p>
+        <a className="inline" href="#review/travel">
+          Changi leg &amp; freshness gates <ArrowUpRight size={15} />
+        </a>
+      </div>
     </section>
   );
 }

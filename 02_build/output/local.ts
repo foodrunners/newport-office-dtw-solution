@@ -14,6 +14,19 @@ import { ifcCrosswalkSummary } from "./ifc-crosswalk.ts";
 import { maintenanceSummary } from "./investigation.ts";
 import { parseCanonicalUtc } from "./observation.ts";
 import { register } from "./register.ts";
+import {
+  CHANGI_TERMINALS,
+  changiScenarios,
+  changiTransportSummary,
+  evaluateChangiScenario,
+  type ChangiTerminal,
+  type TransportMode,
+  type TransportScenarioId,
+} from "./transport.ts";
+
+const validChangiModes = new Set<TransportMode>(["rail", "road"]);
+const validChangiScenarios = new Set<TransportScenarioId>(changiScenarios.map((s) => s.id));
+const validChangiTerminals = new Set<ChangiTerminal>(CHANGI_TERMINALS.map((t) => t.id));
 
 function parseClockParam(raw: string | null): number | undefined | null {
   if (raw === null) return undefined;
@@ -39,6 +52,7 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
   });
   const maintenanceSummaryJson = JSON.stringify(maintenanceSummary());
   const greenMarkSummaryJson = JSON.stringify(greenMarkSummary());
+  const changiSummaryJson = JSON.stringify(changiTransportSummary());
 
   const server = createServer((req, res) => {
     const host = `127.0.0.1:${req.socket.localPort}`;
@@ -81,6 +95,43 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
       send(200, "application/json; charset=utf-8", maintenanceSummaryJson);
     } else if (url.pathname === "/api/v1/green-mark/summary" && url.search === "") {
       send(200, "application/json; charset=utf-8", greenMarkSummaryJson);
+    } else if (url.pathname === "/api/v1/transport/changi") {
+      if (url.search === "") {
+        send(200, "application/json; charset=utf-8", changiSummaryJson);
+      } else {
+        const allowed = new Set(["mode", "scenario", "terminal"]);
+        for (const key of url.searchParams.keys()) {
+          if (!allowed.has(key)) {
+            send(
+              400,
+              "application/json; charset=utf-8",
+              JSON.stringify({ error: "unexpected-parameter" }),
+            );
+            return;
+          }
+        }
+        const rawMode = url.searchParams.get("mode") ?? "rail";
+        const rawScenario = url.searchParams.get("scenario") ?? "unconnected";
+        const rawTerminal = url.searchParams.get("terminal") ?? "T3";
+        if (
+          !validChangiModes.has(rawMode as TransportMode) ||
+          !validChangiScenarios.has(rawScenario as TransportScenarioId) ||
+          !validChangiTerminals.has(rawTerminal as ChangiTerminal)
+        ) {
+          send(
+            400,
+            "application/json; charset=utf-8",
+            JSON.stringify({ error: "invalid-transport-parameter" }),
+          );
+          return;
+        }
+        const payload = evaluateChangiScenario(
+          rawMode as TransportMode,
+          rawScenario as TransportScenarioId,
+          rawTerminal as ChangiTerminal,
+        );
+        send(200, "application/json; charset=utf-8", JSON.stringify(payload));
+      }
     } else if (url.pathname === "/api/v1/historian/scenarios" && url.search === "") {
       send(200, "application/json; charset=utf-8", catalogJson);
     } else if (url.pathname === "/api/v1/historian/points") {

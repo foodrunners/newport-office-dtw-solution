@@ -168,3 +168,50 @@ test("loopback exposes read-only Green Mark readiness summary without certificat
   assert.equal((await fetch(api, { method: "POST" })).status, 405);
   assert.equal((await fetch(api, { headers: { Origin: "https://example.org" } })).status, 403);
 });
+
+test("loopback exposes read-only Changi transport gates agreeing with offline evaluator and rejecting invalid params", async (t) => {
+  const { changiTransportSummary, evaluateChangiScenario } = await import(
+    "../02_build/output/transport.ts"
+  );
+  const { server, url } = await start("<head></head><body>test</body>");
+  t.after(() => {
+    server.close();
+  });
+
+  const api = `${url}api/v1/transport/changi`;
+  const summaryRes = await fetch(api);
+  assert.equal(summaryRes.status, 200);
+  assert.equal(summaryRes.headers.get("cache-control"), "no-store");
+  const summary = (await summaryRes.json()) as {
+    schema: string;
+    liveFeedConnected: boolean;
+    containsRealEta: boolean;
+    containsObservedPositions: boolean;
+    busExpansionDeferred: boolean;
+  };
+  assert.equal(summary.schema, "newport.changi-transport-summary.v1");
+  assert.equal(summary.liveFeedConnected, false);
+  assert.equal(summary.containsRealEta, false);
+  assert.equal(summary.containsObservedPositions, false);
+  assert.equal(summary.busExpansionDeferred, true);
+  assert.deepEqual(summary, changiTransportSummary());
+
+  // Parameterized fictional scenario readback matches offline evaluator identically
+  const queryUrl = `${api}?mode=rail&scenario=rail-cancellation&terminal=T4`;
+  const evalRes = await fetch(queryUrl);
+  assert.equal(evalRes.status, 200);
+  assert.deepEqual(
+    await evalRes.json(),
+    evaluateChangiScenario("rail", "rail-cancellation", "T4"),
+  );
+
+  // Fail closed on bad parameters, write methods and external origins
+  assert.equal((await fetch(`${api}?mode=bus&scenario=unconnected&terminal=T3`)).status, 400);
+  assert.equal((await fetch(`${api}?mode=rail&scenario=unknown&terminal=T3`)).status, 400);
+  assert.equal((await fetch(`${api}?mode=rail&scenario=unconnected&terminal=T9`)).status, 400);
+  assert.equal((await fetch(`${api}?mode=rail&extra=1`)).status, 400);
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    assert.equal((await fetch(api, { method })).status, 405);
+  }
+  assert.equal((await fetch(api, { headers: { Origin: "https://example.org" } })).status, 403);
+});
