@@ -95,3 +95,8 @@ export function trace(zone:Zone,layer:Layer):Trace{
   const back:XY[]=north?[[-18.7,-8.3],[-25.2,0.3]]:[[-30,13.6],[-36,4.5],[-32,0]];
   return {zone,layer,steps:[...supply,ahu,vav,diffuser],branches:[],runs:[run(riser,ahu,'water',...feed),run(ahu,riser,'return',...back),run(ahu,vav,'air',[north?-12:-26,zone.terminal[1]]),run(vav,diffuser,'air')]};
 }
+export function deviceOn(route: Trace, deviceId?: string) {
+  const { layer } = route;
+  const preferred = layer === "cooling" ? route.steps.find((d) => d.tag.startsWith("AHU")) : layer === "power" ? route.steps.find((d) => d.id === "L08-DB") : undefined;
+  return [...route.steps, ...route.branches].find((d) => d.id === deviceId) ?? preferred ?? route.steps[0];
+}

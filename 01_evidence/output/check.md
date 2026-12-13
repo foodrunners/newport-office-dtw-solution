@@ -1,6 +1,8 @@
 pass
 # Evidence gate · local concept only
 
+Building workspace: reuse the reviewed [basis](basis.md) without adding observations. Isolate existing model geometry only; L8/L9 equipment, L8 zone trends, building-level evidence gaps and district rail symbols have different scopes. The rail overlay is diagrammatic, not tunnel depth or a visitor route. No airport times or live feeds are cleared.
+
 MRT: [operator timetable and geometry review](mrt.md) passed for offline reference and illustrative movement. Inspected SMRT's rendered tables, LTA line and feed documentation, holiday dates and OSM stop membership. No authorised LTA export tested, live predictions, disruption status, surveyed paths or tracked trains.
 
 Level 8 simulation: [contract](simulation.md) cleared for a synthetic experiment against the reviewed service layout. The identifiers and roles come from the proposed point schedule; the clock, loads, coefficients and faults are explicit assumptions. No calibration, operating, metering or savings claim is supported.

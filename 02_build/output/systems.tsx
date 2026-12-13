@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Box, ChevronRight, Download, ExternalLink, Fan, Info, Layers, Network, Scan, Zap } from "lucide-react";
 import { assets } from "./assets";
 import { ServicePlan } from "./service-plan";
-import { layers, lines, pointList, trace, zones, type Device, type Layer, type Zone } from "./services";
+import { deviceOn, layers, lines, pointList, trace, zones, type Device, type Layer, type Zone } from "./services";
 import { Viewer } from "./viewer";
 import "./systems.css";
 
@@ -67,8 +67,7 @@ export function Systems({layerId, zoneId, deviceId, cutaway}: Selection) {
   const zone = zones.find((z) => z.id === zoneId) ?? zones[3];
   const route = trace(zone, layer);
   const info = systems[layer];
-  const preferred = layer === "cooling" ? route.steps.find((d) => d.tag.startsWith("AHU")) : layer === "power" ? route.steps.find((d) => d.id === "L08-DB") : undefined;
-  const active = [...route.steps, ...route.branches].find((d) => d.id === deviceId) ?? preferred ?? route.steps[0];
+  const active = deviceOn(route, deviceId);
   const zoneLink = (z: Zone) => url(layer, z, cutaway);
   const deviceLink = (d: Device) => url(layer, zone, cutaway, d);
   const kinds = [...new Set(route.runs.map((r) => r.kind))];
@@ -92,7 +91,7 @@ export function Systems({layerId, zoneId, deviceId, cutaway}: Selection) {
         <div className="drawing-top">
           <div className="between">
             <h1>Level 8 services</h1>
-            <a className="inline" href="#building/8"><ArrowLeft size={15} />Level 8 model</a>
+            <a className="inline" href={`#building/8/${layer}/${zone.id}/${active.id}`}><ArrowLeft size={15} />Level 8 model</a>
           </div>
           <p className="drawing-state">Proposed layout <span>·</span> {cutaway ? 'Exploded view' : 'Schematic routes'} <span>·</span> No live data</p>
           <div className="drawing-bar">

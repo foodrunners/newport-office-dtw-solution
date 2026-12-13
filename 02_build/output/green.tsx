@@ -1,5 +1,5 @@
 import { ExternalLink, Unplug } from "lucide-react";
-const layers = [
+export const layers = [
   {
     label: "Operational",
     scope: "Current performance",

@@ -1,5 +1,9 @@
 pass
-# Build gate · Nearby MRT
+# Build gate · Building workspace
+
+`npm run check` on Node 22.23.1: Biome (44 files), strict TypeScript, 35/35 Node tests and the single-file Vite build passed. Checked isolation of every level, four 3D train directions, zone chart gaps and simulated zeros. The existing Lucide directive warnings remain. No new packages, persistence or remote services. The floor selector changes the model in place; detail links retain the selected scope.
+
+## Previous increment · Nearby MRT
 
 `npm run check` on Node 22.23.1 passed: Biome, strict TypeScript, 32 Node tests and the single-file build. Tests cover track orientation, entrance separation, train movement, Singapore service dates and local timetable parsing. The ZIP reader uses `fflate` 0.8.4 as a direct dependency, with its worker inlined for offline use. `npm ls` resolved the installed dependencies. The two existing Lucide client-directive warnings remain.
 

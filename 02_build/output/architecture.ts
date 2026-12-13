@@ -106,7 +106,7 @@ function plaza(k: Kit) {
     ],
   ]) {
     const p = soften(shape, 3.5);
-    curtainWall(k, p, 0.12, 6.88, "lobby");
+    curtainWall(k, p, 0.12, 6.88, "lobby", "glass-1");
     k.edge(p, 4.5, 0.37, 1.5, bronze);
   }
   k.along(plate(2), 7.5, (x, z, a, i, len) => {
@@ -136,8 +136,9 @@ function plaza(k: Kit) {
   for (const x of [-23, -15, -7, 1]) k.box(x, 2.4, -27, 0.3, 4.8, 0.3, frame);
 }
 
-function offices(k: Kit) {
-  plaza(k);
+function offices(k: Kit, only = 0) {
+  if (only <= 1) plaza(k);
+  if (only === 1) return;
   const atrium = soften(
     [
       [-26, 8.6],
@@ -150,6 +151,7 @@ function offices(k: Kit) {
     1.1,
   );
   for (let n = 2; n <= 9; n++) {
+    if (only && only !== n) continue;
     const y = k.top(n - 1),
       h = k.top(n) - y,
       p = plate(n);
@@ -180,6 +182,7 @@ function offices(k: Kit) {
       });
     }
   }
+  if (only) return;
   canopy(k, k.top(7) - 0.65);
   // Transfer deck above the last office. No area is inferred from this slab.
   const y = k.top(9);
@@ -216,8 +219,9 @@ const corners: Partial<Record<number, (x: number, z: number) => number>> = {
   37: (x, z) => -x - z - 44,
   41: (x) => x + 15,
 };
-function upper(k: Kit) {
+function upper(k: Kit, only = 0) {
   for (let n = 10; n <= 45; n++) {
+    if (only && only !== n) continue;
     const base = k.top(n - 1),
       ceiling = n === 45 ? roofBase : k.top(n),
       h = ceiling - base;
@@ -403,8 +407,15 @@ function floor(k: Kit, overlay: Kit, n: number) {
 }
 
 export function drawArchitecture(level: number, k: Kit, overlay: Kit) {
-  if (level) {
+  if (level === 8 || level === 9) {
     floor(k, overlay, level);
+    return;
+  }
+  if (level) {
+    // Reuse the exterior model where we have no interior study.
+    k.root.position.y = -k.top(level - 1);
+    if (level < 8) offices(k, level);
+    else upper(k, level);
     return;
   }
   k.city();

@@ -6,7 +6,7 @@ Research note · 13 December 2026 · proposal only, not a deployed integration. 
 
 1. Review the architecture, then agree an **illustrative M&E topology**. Establish first whether cooling is central, tenant-controlled, or purchased. Trace the cooling supply through any pumps, coils, air handlers and terminal devices to a served zone. Trace the electrical supply through metering, boards and switches independently. Do not assume a tenant owns chillers or has access to landlord points. Mark each edge as proposed, evidenced or unknown. Establish BAS/BMS visibility separately from physical connectivity and ownership.
 2. Only after that review, agree a **simulation contract** per system: point identity, units, sample interval, operating schedule, dependencies, missing values and fault scenarios. Keep a simulation namespace, scenario seed and quality labels. Preserve the distinction between command, status and measurement. No control path. Review a single zone and its electricity boundary before aggregating; do not sum parent and child meters together.
-3. Revised priority: [MRT first](mrt.md), then return to the cost plan and bus feeds. The transport table below records the earlier research, not a statement of active connections.
+3. With the [offline MRT study](mrt.md) available, follow the [current review order](../../_shared/contract.md): Building integration, live data architecture, LTA / Changi travel, then Green Mark. Cost charts and bus feeds are deferred. The transport table below records the earlier research, not a statement of active connections.
 
 ## Cost plan · make the graph answer a financial question
 

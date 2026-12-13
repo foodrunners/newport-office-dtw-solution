@@ -1,5 +1,11 @@
 pass
-# Review · Nearby MRT
+# Review · Building workspace
+
+- `npm run check` passed (35 tests). All five offline Chrome walkthroughs passed against the rebuilt `dist/index.html`, as did the ICM link check. Checked the 45-level selector, same-canvas floor filtering, both MRT pins and playback, all 12 Level 8 zone/service paths, simulated zeros versus missing samples, detail links, fallback and narrow layouts.
+- Inspected the 1280 px overview and 320 px MRT captures. No major clipping seen; chart ticks, attribution and train symbols are small. Use the detail views for closer inspection. The rail animation is illustrative, the zone trends are simulated, and Green Mark shows evidence gaps rather than verified performance.
+- Next decision: agree one read-only source, point mapping, units, freshness, quality, permissions and outage behaviour before any live connection. This pass covers only the offline study.
+
+## Previous increment · Nearby MRT
 
 - Tested the single-file build offline. `npm run check` passed (32 tests), as did all four Chrome walkthroughs and the ICM link check. Exercised station and direction links, keyboard playback, stop and entrance selection, midnight rollover, holiday warnings, reload and return to the site map. The MRT test ran with WebGL disabled and a non-Singapore browser time zone. Checked the import control at ten widths from 320 to 1280 px, and the map on a short screen. Inspected desktop, narrow phone and imported timetable captures. Small street labels are for context, not navigation.
 - Cross-checked 36 displayed times in the standalone review copy against the saved SMRT tables for four directions and three regular day patterns, including the later short workings and airport connection. Demo positions come from interpolating mapped track segments, not from the timetable. No live service, train position or walking-route claims.

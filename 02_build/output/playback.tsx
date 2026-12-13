@@ -20,25 +20,8 @@ import {
 } from "./simulation";
 import "./playback.css";
 
-const trends = {
-  temp: { label: "Room temperature", id: (r: Room) => `${r.sensor}.TEMP` },
-  co2: { label: "Carbon dioxide", id: (r: Room) => `${r.sensor}.CO2` },
-  rh: { label: "Relative humidity", id: (r: Room) => `${r.sensor}.RH` },
-  flow: { label: "Delivered airflow", id: (r: Room) => `${r.vav}.FLOW` },
-  power: { label: "Tenant power", id: () => "MTR.KW" },
-  cooling: { label: "Thermal energy", id: () => "HX.ENERGY" },
-};
-type Metric = keyof typeof trends;
-const units = new Map(schedule.map((p) => [p.id, p.unit]));
+import { display, trendLine, trends, units, type Metric } from "./trends";
 const centres = { NW: [-38, -12], NE: [-8, -17], SW: [-41, 17], SE: [-9, 16] };
-const digits = (unit: string) => (unit === "ppm" || unit === "L/s" ? 0 : unit === "kW" ? 2 : 1);
-function display(frame: Frame, id: string, compact = false) {
-  const sample = frame.points[id];
-  if (sample.value === null) return sample.quality === "missing" ? "Missing" : "Inactive";
-  if (typeof sample.value === "string") return sample.value;
-  const unit = units.get(id) ?? "";
-  return `${sample.value.toFixed(digits(unit))}${compact ? "" : ` ${unit}`}`;
-}
 
 function exportDay(day: Frame[]) {
   const rows = ["source,scenario,seed,utc,sgt,point,role,unit,quality,value"];
@@ -161,20 +144,6 @@ function Chart({
     hi = Math.max(lo + 1, Math.ceil(Math.max(...series)));
   const x = (t: number) => 49 + (525 * (t - start)) / (end - start);
   const y = (v: number) => 185 - ((v - lo) / (hi - lo)) * 164;
-  function line(data: Frame[]) {
-    let path = "",
-      pen = "M";
-    for (const f of data) {
-      const v = f.points[id].value;
-      if (typeof v !== "number") {
-        pen = "M";
-        continue;
-      }
-      path += `${pen}${x(f.minute).toFixed(2)},${y(v).toFixed(2)}`;
-      pen = "L";
-    }
-    return path;
-  }
   const value = frame.points[id].value;
   return (
     <section className="lab-panel lab-trend">
@@ -220,11 +189,11 @@ function Chart({
           </text>
         ))}
         {active && !gap && (
-          <path d={line(refDay)} fill="none" stroke="#5c7286" strokeWidth="2.5" strokeDasharray="6 4" />
+          <path d={trendLine(refDay, id, x, y)} fill="none" stroke="#5c7286" strokeWidth="2.5" strokeDasharray="6 4" />
         )}
         <path
           data-series="selected"
-          d={line(day)}
+          d={trendLine(day, id, x, y)}
           fill="none"
           stroke="#00756d"
           strokeWidth="3"

@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { ZoneTrends, Readiness, type StudyControl } from "./building-trends";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -6,13 +8,19 @@ import {
   Wind,
   Zap,
   MapPin,
+  TrainFront,
   Info,
   ExternalLink,
   Layers,
 } from "lucide-react";
 import { assets, floors } from "./assets";
 import { Viewer } from "./viewer";
-import { plate } from "./model";
+import "./building.css";
+import { Circuit, ServiceLayers } from "./building-services";
+import { deviceOn, layers, trace, zones, type Zone } from "./services";
+import { RailPanel } from "./building-rail";
+import { directions, type Code } from "./mrt";
+import type { RailChoice } from "./rail-model";
 function Sources() {
   return (
     <details className="sources">
@@ -42,56 +50,104 @@ function Sources() {
     </details>
   );
 }
+const storeys = Array.from({ length: 45 }, (_, i) => i + 1);
+function programme(level: number) {
+  return level === 1
+    ? "Food & beverage"
+    : level < 10
+      ? "Offices"
+      : level < 23
+        ? "Serviced apartments"
+        : "Residences";
+}
+function Filter({
+  level,
+  mrt,
+  zone,
+  cutaway,
+}: {
+  level: number;
+  mrt: boolean;
+  zone: Zone;
+  cutaway: boolean;
+}) {
+  return (
+    <div className="b-filter">
+      <label>
+        <Layers size={17} />
+        <select
+          aria-label="Filter by level"
+          value={mrt ? "mrt" : level}
+          onChange={(e) => {
+            location.hash = e.target.value === "0" ? "building" : `building/${e.target.value}`;
+          }}
+        >
+          {mrt && (
+            <option value="mrt" disabled>
+              MRT context
+            </option>
+          )}
+          <option value={0}>All levels</option>
+          {storeys.map((n) => (
+            <option key={n} value={n}>
+              L{String(n).padStart(2, "0")} · {programme(n)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {floors
+        .slice()
+        .reverse()
+        .map((n) => (
+          <a
+            key={n}
+            href={n === 8 ? `#building/8/zone/${zone.id}` : `#building/${n}`}
+            aria-current={!cutaway && level === n ? "true" : undefined}
+          >
+            Level {n}
+          </a>
+        ))}
+      <a href={`#building/8/cooling/${zone.id}`} aria-current={cutaway ? "true" : undefined}>
+        L8 M&E
+      </a>
+      <a href="#building/mrt/CC32" aria-current={mrt ? "true" : undefined}>
+        <TrainFront size={16} /> MRT
+      </a>
+    </div>
+  );
+}
+function Envelope({ level }: { level: number }) {
+  return (
+    <>
+      <p className="kicker">{programme(level)} · Exterior</p>
+      <h1>Level {level}</h1>
+      <p className="muted">
+        Only the architectural envelope is modelled here. Equipment studies cover L8 and L9. Zone trends
+        are available on L8 only.
+      </p>
+      <a className="inline" href="#building">
+        <ArrowLeft size={16} /> Whole building
+      </a>
+    </>
+  );
+}
 function Overview() {
   return (
     <>
-      <p className="kicker">Building overview</p>
+      <p className="kicker">Newport Plaza · Office study</p>
       <h1>Newport Tower</h1>
       <a className="address" href="#site">
         <MapPin size={14} />
         80 Anson Road <ArrowUpRight size={14} />
       </a>
-      <div className="facts">
-        <div>
-          <strong>45</strong>
-          <span>Plaza storeys</span>
-        </div>
-        <div>
-          <strong>
-            215 <i>m</i>
-          </strong>
-          <span>Overall height</span>
-        </div>
-      </div>
-      <div className="between">
-        <h3>Office floors</h3>
-        <span className="tag">L02–09</span>
-      </div>
-      <p className="muted">
-        Choose a floor, then Plan to compare the two office wings without equipment.
-      </p>
-      <a href="#systems/cooling/SE" className="inline service-link">Explore Level 8 M&E <ArrowUpRight size={16}/></a>
-      {floors.map((n) => (
-        <a className="pick floor" key={n} href={`#building/${n}`}>
-          <svg viewBox="-64 -36 96 72" aria-hidden="true">
-            <polygon
-              points={plate(n)
-                .map((p) => p.join(","))
-                .join(" ")}
-              stroke="#008977"
-              strokeWidth={2}
-              fill="#bce6dd"
-            />
-            <path d="M-43 6l23-23 9 8-24 24Z" fill="#479e95" />
-            <path d="M-12 -9H8V5H-12Z" fill="#8cb9c7" />
-          </svg>
-          <span>
-            <b>Level {n}</b>
-            <small>Office · {n === 9 ? "Shorter south wing" : "Anson terrace"}</small>
-          </span>
-          <ChevronRight />
-        </a>
-      ))}
+      <p className="muted">45 storeys · 215 m · Concept model</p>
+    </>
+  );
+}
+function Context() {
+  return (
+    <details className="b-more">
+      <summary>Architecture & sources</summary>
       <h3 className="subhead">Development mix</h3>
       <div className="mix">
         {[
@@ -112,10 +168,10 @@ function Overview() {
         gardens. Roof lifts the cover to reveal the pool.
       </p>
       <Sources />
-    </>
+    </details>
   );
 }
-function Detail({ level, active }: { level: number; active?: string }) {
+function Detail({ level, active, zone }: { level: number; active?: string; zone: Zone }) {
   const selected = assets.find((a) => a.id === active && a.level === level);
   return (
     <>
@@ -136,9 +192,22 @@ function Detail({ level, active }: { level: number; active?: string }) {
       </p>
       <div className="alert">
         <Info size={17} />
-        {level===8?'Proposed layout. No BMS connected.':'Partial study only. One of two specified AHUs shown. No BMS connected.'}
+        {level === 8
+          ? "Proposed layout. No BMS connected."
+          : "Partial study only. One of two specified AHUs shown. No BMS connected."}
       </div>
-      {level===8 && <a className="inline service-link" href={selected?`#systems/${selected.tag==='DB'?'power':selected.tag==='IAQ'?'bms':'cooling'}/${selected.tag==='AHU-N'?'NE':'SE'}/${selected.id}`:'#systems/cooling/SE'}>Trace Level 8 services <ArrowUpRight size={16}/></a>}
+      {level === 8 && (
+        <a
+          className="inline service-link"
+          href={
+            selected
+              ? `#building/8/${selected.tag === "DB" ? "power" : selected.tag === "IAQ" ? "bms" : "cooling"}/${zone.id}/${selected.id}`
+              : `#building/8/cooling/${zone.id}`
+          }
+        >
+          Trace Level 8 services <ArrowUpRight size={16} />
+        </a>
+      )}
       <h3>Mechanical & electrical</h3>
       {assets
         .filter((a) => a.level === level)
@@ -153,7 +222,10 @@ function Detail({ level, active }: { level: number; active?: string }) {
               <Icon color={`#${a.color.toString(16).padStart(6, "0")}`} />
               <span>
                 <b>{a.name}</b>
-                <small>{a.id}{a.label==='AHU-S'?' · South':''}</small>
+                <small>
+                  {a.id}
+                  {a.label === "AHU-S" ? " · South" : ""}
+                </small>
               </span>
               <ChevronRight />
             </a>
@@ -168,16 +240,63 @@ function Detail({ level, active }: { level: number; active?: string }) {
           </a>
         </section>
       )}
-      <Sources />
     </>
   );
 }
-export function Building({ level, active }: { level: number; active?: string }) {
+export function Building({
+  level,
+  active,
+  mrt,
+  selection,
+  deviceId,
+  study,
+  setStudy,
+}: StudyControl & {
+  level: number;
+  active?: string;
+  mrt: boolean;
+  selection?: string;
+  deviceId?: string;
+}) {
+  const layer = level === 8 ? layers.find((id) => id === active) : undefined;
+  const zoneId = layer || active === "zone" ? selection : active === "L08-AHU-N" ? "NE" : "SE";
+  const zone = zones.find((z) => z.id === zoneId) ?? zones[3];
+  const route = useMemo(() => (layer ? trace(zone, layer) : undefined), [layer, zone]);
+  const device = route && deviceOn(route, deviceId);
+  const code: Code = active === "EW15" ? "EW15" : "CC32";
+  const rail: RailChoice | undefined = mrt
+    ? { code, way: directions[code][1].nextCode === selection ? 1 : 0 }
+    : undefined;
   return (
-    <main className="workspace">
-      <Viewer key={level} level={level} active={active} />
-      <aside key={`info-${level}`}>
-        {level ? <Detail level={level} active={active} /> : <Overview />}
+    <main className="workspace hub">
+      <section className="b-stage" aria-label="Building model">
+        <Filter level={level} mrt={mrt} zone={zone} cutaway={!!route} />
+        <Viewer level={level} zone={zone} active={device?.id ?? active} services={route} rail={rail} />
+        {level === 8 && <ServiceLayers zone={zone} layer={layer} />}
+      </section>
+      <aside key={`info-${mrt ? "mrt" : route ? "route" : level}`}>
+        {route && device ? (
+          <Circuit route={route} device={device} />
+        ) : rail ? (
+          <RailPanel {...rail} />
+        ) : level && !floors.includes(level) ? (
+          <Envelope level={level} />
+        ) : level ? (
+          <Detail level={level} active={active} zone={zone} />
+        ) : (
+          <Overview />
+        )}
+        {(!level || level === 8) && !mrt && (
+          <ZoneTrends
+            study={study}
+            setStudy={setStudy}
+            zone={zone}
+            electrical={layer === "power" || active === "L08-DB"}
+            overview={!level}
+          />
+        )}
+        <Readiness />
+        <Context />
       </aside>
     </main>
   );

@@ -4,12 +4,13 @@ import { Box, Map as MapIcon, ChartNoAxesCombined, Wallet, Layers3, Network, Act
 import "@fontsource-variable/dm-sans/index.css";
 import "./style.css";
 import { Building } from "./building";
+import type { Study } from "./building-trends";
 import { Systems } from './systems';
 import { Playback } from "./playback";
 import { Site } from "./site";
 import { Green } from "./green";
 import { Planner } from "./planner";
-import { assets, floors } from "./assets";
+import { assets } from "./assets";
 const pages = [
   ["building", "Building", Box],
   ['systems','M&E',Network],
@@ -35,12 +36,15 @@ class Boundary extends Component<{ children: ReactNode }> {
   }
 }
 function App() {
+  // Keep the Building cursor in memory when drilling into a detail page.
+  const [study, setStudy] = useState<Study>({ scenario: "reference", minute: 660 });
   const [hash, setHash] = useState(location.hash);
   useEffect(() => {
     const sync = (event: HashChangeEvent) => {
       const from = new URL(event.oldURL).hash.split("/");
       const to = location.hash.split("/");
       setHash(location.hash);
+      if ((from[0] === "" || from[0] === "#building") && to[0] === "#building") return;
       // Keep the direction controls in view when the map is stacked above them.
       if (from[0] === "#site" && to[0] === "#site" && from[1] && from[1] === to[1]) return;
       window.scrollTo(0, 0);
@@ -50,7 +54,7 @@ function App() {
   }, []);
   const [route, sub, item,device,mode] = hash.slice(1).split("/");
   const section = pages.find((p) => p[0] === route)?.[0] ?? "building";
-  const floor = floors.includes(Number(sub)) ? Number(sub) : 0;
+  const floor = /^[1-9]\d?$/.test(sub) && Number(sub) <= 45 ? Number(sub) : 0;
   return (
     <>
       <header>
@@ -93,7 +97,15 @@ function App() {
         ) : section === "cost" ? (
           <Planner key={sub} asset={assets.find((a) => a.id === sub)?.id} />
         ) : (
-          <Building level={floor} active={item} />
+          <Building
+            study={study}
+            setStudy={setStudy}
+            level={floor}
+            active={item}
+            mrt={sub === "mrt"}
+            selection={device}
+            deviceId={mode}
+          />
         )}
       </Boundary>
     </>

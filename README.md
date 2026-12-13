@@ -1,6 +1,13 @@
 # Newport · Office twin
 
-A local design study for an office facilities planner. Start with the building, select **Level 8** or **Level 9**, choose a candidate asset, then **Plan a cost**. The site map locates selected transport stops. Green Mark lists the data gaps, not a score. No sample costs or telemetry are preloaded.
+A local design study for an office facilities planner. **Building** is the main workspace. The other views provide larger diagrams, point schedules, scenario comparisons, transit timetables, evidence requirements and draft costs. No sample costs or telemetry are preloaded.
+
+## Work in Building
+
+- **Filter the model.** Click an exterior floor or choose any level from **All levels**. Drag to orbit. Only L8 and L9 have equipment concepts; the other floors isolate the exterior geometry, not measured interiors. Select **All levels** to return. From an L8 or L9 asset, **Plan a cost** opens a local draft.
+- **L8 M&E** shows an exploded route on the existing canvas. Switch between assets, cooling, electrical and BMS layers. Select a zone and inspect a device. **Floor plan & point details** opens the larger schematic. **Level 8 model** returns to the same route and device. Try `#building/8/cooling/NW/VAV-NW`.
+- **Trends** show a simulated Level 8 zone, never a building average. Choose **South fan failure** and compare SE with NW at 11:00. Then choose **Controller outage**: a gap is not zero. Play or scrub the model day; select a chart for the same zone, scenario, time and metric in Simulation. Electrical shows tenant power for the floor, not a zone. The Building clock resets on reload. **Green Mark · Evidence gaps** lists the two groups of possible indicators, not performance or credit.
+- **MRT** fits both rail lines and Newport in 3D. Select an entrance, choose the direction and press **Play train**. The illustrative train stops at the track ring, not at the entrance. Height, train size and motion are diagrammatic. **Service hours & timetable** opens the selected station and direction in Site map. Try `#building/mrt/EW15/EW14`. No live tracking, traffic or airport travel estimates.
 
 ## Review the architecture
 
@@ -8,7 +15,7 @@ Choose **Podium** to look back along the planted Anson steps. Use **Sky gardens*
 
 ## Review the Level 8 services
 
-Select **M&E**, or **Trace Level 8 services** from a Level 8 asset. Pick a zone in the plan or below the drawing. **Fit route** isolates that path. **3D cutaway** lifts the selected branch above the architectural model; use the equipment list to inspect it. The north-up **Floor plan** works without WebGL. Copy the URL to return to a zone, system, device and view.
+Select **M&E**, or use **Trace Level 8 services** from an asset and then **Floor plan & point details**. Pick a zone in the plan or below the drawing. **Fit route** isolates that path. **3D cutaway** lifts the selected branch above the architectural model; use the equipment list to inspect it. The north-up **Floor plan** works without WebGL. Copy the URL to return to a zone, system, device and view.
 
 - **Cooling:** compare NW and NE, then SW and SE. Each pair shares an air handler in the proposed layout. District chilled water and the two AHUs are in the brochure. The interface, pump, coil connections, terminals and zone boundaries are hypotheses. There is no assumed tenant chiller.
 - **Electrical:** trace the lighting relay, local switch signal and independent sockets. The proposed mechanical feeder bypasses the tenant meter.
@@ -50,6 +57,7 @@ The planner stores **drafts only** in browser local storage. Each entry is an am
 
 ```sh
 uv run --with playwright python 03_review/smoke.py
+uv run --with playwright python 03_review/building_smoke.py
 uv run --with playwright python 03_review/services_smoke.py
 uv run --with playwright python 03_review/simulation_smoke.py
 uv run --with playwright python 03_review/mrt_smoke.py

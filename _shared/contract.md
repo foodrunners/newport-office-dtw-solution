@@ -11,7 +11,12 @@ The facilities planner needs to (1) move from site to a candidate M&E asset, (2)
 
 ## Review order
 
-After the public-plan reconstruction, illustrative M&E layout and BMS simulation, review [nearby MRT](../01_evidence/output/mrt.md) first at the user's request. Cost charts and bus integration remain separate later work. See [planning and transport](../01_evidence/output/planning-and-transport.md). Without approved drawings, layouts remain hypotheses. Simulation must stay distinct from telemetry.
+1. **Building is the workspace.** Filter the existing model by level, inspect proposed Level 8 circuits and simulated zone trends, and view [nearby MRT](../01_evidence/output/mrt.md) movement in the same canvas. Keep route diagrams, point tables, timetable imports, evidence and exports in detail views. Show Green Mark evidence gaps, not a score. No new persistence or data feeds.
+2. **Live data architecture.** Agree read-only sources, identifiers, freshness, access, quality and outage handling before connecting services. Validate one approved path independently of the simulated clock.
+3. **LTA and visitor travel.** Prioritise rail, traffic and travel time to Changi Airport. Confirm permitted sources and routing coverage before showing any estimates. Treat predictions separately from positions.
+4. **Green Mark.** Bring verified operational and managerial indicators into Building with evidence and drill-downs.
+
+Keep bus integration and OPEX/CAPEX expansion on hold. See [planning and transport](../01_evidence/output/planning-and-transport.md). Without approved drawings, layouts remain hypotheses. Simulation must stay distinct from telemetry.
 
 ## Gates for operational use
 
