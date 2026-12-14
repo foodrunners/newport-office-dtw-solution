@@ -135,6 +135,41 @@ with sync_playwright() as p:
     expect(page.locator('select[aria-label="Selected indicator"]')).to_have_value("iaq")
     expect(page.locator('select[aria-label="Evidence gate test case"]')).to_have_value("unconnected")
 
+    # 3b. Interactive control changes sync URL hash, survive reload, and avoid dead links / self-comparison
+    page.goto(uri + "#green/iaq/unconnected", wait_until="load")
+    page.locator('select[aria-label="Selected indicator"]').select_option("eui")
+    page.locator('select[aria-label="Evidence gate test case"]').select_option("partial-coverage")
+    assert page.evaluate("() => location.hash") == "#green/eui/partial-coverage", (
+        f"Green Mark dropdowns did not sync URL hash: {page.evaluate('() => location.hash')}"
+    )
+    page.reload(wait_until="load")
+    expect(page.locator('select[aria-label="Selected indicator"]')).to_have_value("eui")
+    expect(page.locator('select[aria-label="Evidence gate test case"]')).to_have_value("partial-coverage")
+    # Clicking the bottom IAQ card after switching via dropdown must return to IAQ (no dead-link desync)
+    page.locator('[data-indicator="Indoor air quality"] a').click()
+    expect(page.locator('select[aria-label="Selected indicator"]')).to_have_value("iaq")
+    assert page.evaluate("() => location.hash") == "#green/iaq/partial-coverage"
+
+    page.goto(uri + "#review/travel", wait_until="load")
+    page.locator('[aria-label="Changi gate test scenario"]').select_option("rail-cancellation")
+    page.locator('[aria-label="Selected Changi terminal"]').select_option("T4")
+    assert page.evaluate("() => location.hash") == "#review/travel/rail/rail-cancellation/T4"
+    page.reload(wait_until="load")
+    expect(page.locator('[aria-label="Changi gate test scenario"]')).to_have_value("rail-cancellation")
+    expect(page.locator('[aria-label="Selected Changi terminal"]')).to_have_value("T4")
+
+    page.goto(uri + "#review/investigation/fan/SE/660", wait_until="load")
+    page.locator('[aria-label="Investigation zone"]').select_option("NW")
+    page.locator('[aria-label="Investigation time"]').select_option("390")
+    assert page.evaluate("() => location.hash") == "#review/investigation/fan/NW/390"
+    page.reload(wait_until="load")
+    expect(page.locator('[aria-label="Investigation zone"]')).to_have_value("NW")
+    expect(page.locator('[aria-label="Investigation time"]')).to_have_value("390")
+
+    page.goto(uri + "#review/historian/recovery/L08-IAQ.CO2/recovered", wait_until="load")
+    page.locator('select[aria-label="Proposed point"]').select_option("IAQ-NW.CO2")
+    expect(page.locator('select[aria-label="Compare point"]')).to_have_value("L08-IAQ.CO2")
+
     # 4. TrainPlayer slider has descriptive aria-valuetext
     page.goto(uri + "#building/mrt/EW15/EW14", wait_until="load")
     train_slider = page.locator('input[aria-label="Train playback"]')
@@ -195,6 +230,12 @@ with sync_playwright() as p:
                 for (const r of document.querySelectorAll('input[type="range"]')) {
                     if (!r.getAttribute('aria-label')) probs.push('unlabeled-range');
                     if (!r.getAttribute('aria-valuetext')) probs.push(`range-no-valuetext(${r.getAttribute('aria-label') || 'unnamed'})`);
+                }
+                for (const t of document.querySelectorAll('table')) {
+                    const st = getComputedStyle(t);
+                    if (st.display === 'none' || st.visibility === 'hidden') continue;
+                    const hasLabel = Boolean((t.getAttribute('aria-label') || '').trim() || t.querySelector('caption'));
+                    if (!hasLabel) probs.push('unlabeled-table');
                 }
                 for (const b of document.querySelectorAll('button')) {
                     const st = getComputedStyle(b);
@@ -285,11 +326,18 @@ with sync_playwright() as p:
     assert len(sim_csv) == 193 * 45 + 1
     assert any(line.endswith(',"missing",""') for line in sim_csv[1:])
 
-    # Keyboard-only Cost draft creation + JSON export (isolated context)
+    # Keyboard-only Cost draft validation (aria-invalid/aria-describedby) + creation + JSON export
     dl_page.goto(uri + "#cost", wait_until="load")
+    dl_page.locator('input[name="value"]').press("Enter")
+    expect(dl_page.locator('#cost-form-error[role="alert"]')).to_be_visible()
+    expect(dl_page.locator('input[name="description"]')).to_have_attribute("aria-invalid", "true")
+    expect(dl_page.locator('input[name="value"]')).to_have_attribute("aria-invalid", "true")
+    expect(dl_page.locator('input[name="value"]')).to_have_attribute("aria-describedby", "cost-form-error")
     dl_page.fill('input[name="description"]', "Keyboard filter test")
     dl_page.fill('input[name="value"]', "1250.50")
     dl_page.locator('input[name="value"]').press("Enter")
+    expect(dl_page.locator('#cost-form-error')).to_have_count(0)
+    assert dl_page.locator('input[name="description"]').get_attribute("aria-invalid") is None
     with dl_page.expect_download() as d_cost:
         dl_page.get_by_role("button", name="Export all years").click()
     cost_json = json.loads(pathlib.Path(d_cost.value.path()).read_text(encoding="utf-8"))
@@ -353,9 +401,10 @@ with sync_playwright() as p:
                 assert "no-store" in resp.headers.get("Cache-Control", ""), f"{ep} missing no-store"
                 assert resp.headers.get("Referrer-Policy") == "no-referrer", f"{ep} missing Referrer-Policy"
 
-        # Verify HPP / unexpected parameter rejections live on loopback
+        # Verify HPP / unexpected parameter / cross-mode rejections live on loopback
         for bad_ep, expected_err in [
             ("api/v1/transport/changi?mode=rail&mode=bus&scenario=unconnected&terminal=T3", "duplicate-parameter"),
+            ("api/v1/transport/changi?mode=road&scenario=rail-cancellation&terminal=T3", "incompatible-mode-scenario"),
             ("api/v1/green-mark/summary?unexpected=1", "unexpected-parameter"),
         ]:
             try:

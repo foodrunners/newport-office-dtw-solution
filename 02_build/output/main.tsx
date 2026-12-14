@@ -66,6 +66,16 @@ function App() {
       if ((from[0] === "" || from[0] === "#building") && to[0] === "#building") return;
       // Keep the direction controls in view when the map is stacked above them.
       if (from[0] === "#site" && to[0] === "#site" && from[1] && from[1] === to[1]) return;
+      // Avoid jump-scrolling when dropdowns/presets sync hash parameters inside the same detail tab.
+      if (from[0] === "#green" && to[0] === "#green") return;
+      if (
+        from[0] === "#review" &&
+        to[0] === "#review" &&
+        from[1] === to[1] &&
+        (to[1] === "historian" || to[1] === "travel" || to[1] === "investigation")
+      ) {
+        return;
+      }
       window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", sync);

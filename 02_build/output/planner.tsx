@@ -30,6 +30,7 @@ function download(rows: Line[]) {
 export function Planner({ asset }: { asset?: string }) {
   const [data, setData] = useState(load);
   const [error, setError] = useState("");
+  const [invalid, setInvalid] = useState<{ description?: boolean; value?: boolean }>({});
   const [year, setYear] = useState(new Date().getFullYear());
   const [removing, setRemoving] = useState("");
   function save(rows: Line[]) {
@@ -42,6 +43,7 @@ export function Planner({ asset }: { asset?: string }) {
       localStorage.setItem(key, raw);
       setData({ rows, raw, blocked: false });
       setError("");
+      setInvalid({});
       setRemoving("");
       return true;
     } catch {
@@ -56,6 +58,7 @@ export function Planner({ asset }: { asset?: string }) {
     const description = String(input.get("description")).trim();
     const cents = parseAmount(String(input.get("value")));
     if (!description || !cents) {
+      setInvalid({ description: !description, value: !cents });
       setError("Enter a description and a positive amount with up to 9 digits and 2 decimal places.");
       return;
     }
@@ -141,18 +144,36 @@ export function Planner({ asset }: { asset?: string }) {
               </label>
               <label className="desc">
                 Description
-                <input maxLength={96} placeholder="Scope of work" name="description" />
+                <input
+                  maxLength={96}
+                  placeholder="Scope of work"
+                  name="description"
+                  aria-invalid={invalid.description || undefined}
+                  aria-describedby={invalid.description ? "cost-form-error" : undefined}
+                  onChange={() => {
+                    if (invalid.description) setInvalid((prev) => ({ ...prev, description: false }));
+                  }}
+                />
               </label>
               <label>
                 Amount (SGD)
-                <input inputMode="decimal" name="value" placeholder="0.00" />
+                <input
+                  inputMode="decimal"
+                  name="value"
+                  placeholder="0.00"
+                  aria-invalid={invalid.value || undefined}
+                  aria-describedby={invalid.value ? "cost-form-error" : undefined}
+                  onChange={() => {
+                    if (invalid.value) setInvalid((prev) => ({ ...prev, value: false }));
+                  }}
+                />
               </label>
               <button type="submit" className="primary">
                 <Plus size={16} /> Save cost
               </button>
             </form>
             {error && (
-              <p role="alert" className="alert">
+              <p id="cost-form-error" role="alert" className="alert">
                 {error}
               </p>
             )}

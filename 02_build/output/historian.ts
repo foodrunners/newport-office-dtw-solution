@@ -838,6 +838,10 @@ export function pointContext(pointId: string): { deviceId: string; zoneId: "NW" 
   return { deviceId: "L08-IAQ", zoneId: "SE", layer: "bms" };
 }
 
+export function defaultPeerPoint(pointId: string): string {
+  return pointId === "L08-IAQ.CO2" ? "IAQ-NW.CO2" : "L08-IAQ.CO2";
+}
+
 const VALID_BUCKET_STATES = new Set<string>(["accepted", "missing", "conflict", "invalid"]);
 const VALID_CURRENT_STATES = new Set<string>([
   "accepted",

@@ -1232,6 +1232,20 @@ export function investigateScenario(
   return investigateFrame(frame, focusZone, maintenanceRecords);
 }
 
+export function resolveInvestigationSelection(
+  rawScenario?: string,
+  rawZone?: string,
+  rawMinute?: string,
+): { scenario: Scenario; zone: Zone["id"]; minute: number } {
+  const scenario: Scenario =
+    rawScenario && Object.hasOwn(cases, rawScenario) ? (rawScenario as Scenario) : "fan";
+  const zoneMatch = rooms.find((r) => r.id === rawZone);
+  const zone: Zone["id"] = zoneMatch ? zoneMatch.id : "SE";
+  const minute =
+    rawMinute && /^\d{3,4}$/.test(rawMinute) ? clampStudyMinute(Number(rawMinute)) : 660;
+  return { scenario, zone, minute };
+}
+
 export function validateInvestigationReport(report: InvestigationReport): {
   valid: boolean;
   errors: string[];

@@ -25,7 +25,7 @@ import {
 } from "./transport.ts";
 
 const validChangiModes = new Set<TransportMode>(["rail", "road"]);
-const validChangiScenarios = new Set<TransportScenarioId>(changiScenarios.map((s) => s.id));
+const changiScenarioById = new Map(changiScenarios.map((s) => [s.id, s]));
 const validChangiTerminals = new Set<ChangiTerminal>(CHANGI_TERMINALS.map((t) => t.id));
 
 function parseClockParam(raw: string | null): number | undefined | null {
@@ -74,7 +74,12 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "no-referrer");
-    if (req.headers.host !== host || (req.headers.origin !== undefined && req.headers.origin !== `http://${host}`)) {
+    const secFetchSite = req.headers["sec-fetch-site"];
+    if (
+      req.headers.host !== host ||
+      (req.headers.origin !== undefined && req.headers.origin !== `http://${host}`) ||
+      (secFetchSite !== undefined && secFetchSite !== "same-origin" && secFetchSite !== "none")
+    ) {
       res.writeHead(403).end();
       return;
     }
@@ -83,11 +88,10 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
       return;
     }
     const send = (status: number, contentType?: string, body?: string) => {
-      if (contentType) {
-        res.writeHead(status, { "Content-Type": contentType });
-      } else {
-        res.writeHead(status);
-      }
+      const headers: Record<string, string> = {};
+      if (contentType) headers["Content-Type"] = contentType;
+      if (body !== undefined) headers["Content-Length"] = String(Buffer.byteLength(body, "utf8"));
+      res.writeHead(status, headers);
       res.end(req.method === "HEAD" ? undefined : body);
     };
 
@@ -132,15 +136,24 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
         const rawMode = url.searchParams.get("mode") ?? "rail";
         const rawScenario = url.searchParams.get("scenario") ?? "unconnected";
         const rawTerminal = url.searchParams.get("terminal") ?? "T3";
+        const scenarioMeta = changiScenarioById.get(rawScenario as TransportScenarioId);
         if (
           !validChangiModes.has(rawMode as TransportMode) ||
-          !validChangiScenarios.has(rawScenario as TransportScenarioId) ||
+          !scenarioMeta ||
           !validChangiTerminals.has(rawTerminal as ChangiTerminal)
         ) {
           send(
             400,
             "application/json; charset=utf-8",
             JSON.stringify({ error: "invalid-transport-parameter" }),
+          );
+          return;
+        }
+        if (!scenarioMeta.appliesTo.includes(rawMode as TransportMode)) {
+          send(
+            400,
+            "application/json; charset=utf-8",
+            JSON.stringify({ error: "incompatible-mode-scenario" }),
           );
           return;
         }

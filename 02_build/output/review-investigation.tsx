@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeft, Download, RefreshCw } from "lucide-react";
 import {
-  clampStudyMinute,
   defaultMaintenanceHistory,
   investigateScenario,
   investigationPresets,
   isValidMaintenancePayload,
+  resolveInvestigationSelection,
   validateInvestigationReport,
   type InvestigationReport,
   type SyntheticMaintenanceRecord,
@@ -29,20 +29,6 @@ const TIME_STOPS: readonly { minute: number; label: string }[] = [
   { minute: 1200, label: "20:00 SGT · Evening unoccupied" },
 ];
 
-function resolveScenario(raw?: string): Scenario {
-  return raw && Object.hasOwn(cases, raw) ? (raw as Scenario) : "fan";
-}
-
-function resolveZone(raw?: string): Zone["id"] {
-  const match = zones.find((z) => z.id === raw);
-  return match ? match.id : "SE";
-}
-
-function resolveMinute(raw?: string): number {
-  if (!raw || !/^\d{3,4}$/.test(raw)) return 660;
-  return clampStudyMinute(Number(raw));
-}
-
 function formatUtcDay(iso: string): string {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 }
@@ -59,9 +45,10 @@ function exportInvestigation(report: InvestigationReport) {
 }
 
 export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
-  const [scenario, setScenario] = useState<Scenario>(() => resolveScenario(selected));
-  const [focusZone, setFocusZone] = useState<Zone["id"]>(() => resolveZone(zone));
-  const [minute, setMinute] = useState<number>(() => resolveMinute(layer));
+  const initial = resolveInvestigationSelection(selected, zone, layer);
+  const [scenario, setScenario] = useState<Scenario>(initial.scenario);
+  const [focusZone, setFocusZone] = useState<Zone["id"]>(initial.zone);
+  const [minute, setMinute] = useState<number>(initial.minute);
   const [showAllMaint, setShowAllMaint] = useState(false);
 
   // Read-only synthetic maintenance history: fetched from local API on loopback, bundled offline.
@@ -71,10 +58,18 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
   const [maintFailed, setMaintFailed] = useState(false);
 
   useEffect(() => {
-    setScenario(resolveScenario(selected));
-    setFocusZone(resolveZone(zone));
-    setMinute(resolveMinute(layer));
+    const next = resolveInvestigationSelection(selected, zone, layer);
+    setScenario(next.scenario);
+    setFocusZone(next.zone);
+    setMinute(next.minute);
   }, [selected, zone, layer]);
+
+  const updateSelection = (nextScenario: Scenario, nextZone: Zone["id"], nextMinute: number) => {
+    setScenario(nextScenario);
+    setFocusZone(nextZone);
+    setMinute(nextMinute);
+    location.hash = `review/investigation/${nextScenario}/${nextZone}/${nextMinute}`;
+  };
 
   useEffect(() => {
     if (!local || maintFailed) return;
@@ -160,11 +155,7 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
             type="button"
             className="secondary"
             aria-pressed={scenario === preset.scenario && minute === preset.minute}
-            onClick={() => {
-              setScenario(preset.scenario);
-              setMinute(preset.minute);
-              setFocusZone(preset.zone);
-            }}
+            onClick={() => updateSelection(preset.scenario, preset.zone, preset.minute)}
           >
             {preset.label}
           </button>
@@ -177,7 +168,7 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
           <select
             aria-label="Investigation scenario"
             value={scenario}
-            onChange={(e) => setScenario(e.target.value as Scenario)}
+            onChange={(e) => updateSelection(e.target.value as Scenario, focusZone, minute)}
           >
             {Object.entries(cases).map(([id, c]) => (
               <option key={id} value={id}>
@@ -191,7 +182,7 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
           <select
             aria-label="Investigation zone"
             value={focusZone}
-            onChange={(e) => setFocusZone(e.target.value as Zone["id"])}
+            onChange={(e) => updateSelection(scenario, e.target.value as Zone["id"], minute)}
           >
             {zones.map((z) => (
               <option key={z.id} value={z.id}>
@@ -205,7 +196,7 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
           <select
             aria-label="Investigation time"
             value={minute}
-            onChange={(e) => setMinute(Number(e.target.value))}
+            onChange={(e) => updateSelection(scenario, focusZone, Number(e.target.value))}
           >
             {timeOptions.map((opt) => (
               <option key={opt.minute} value={opt.minute}>

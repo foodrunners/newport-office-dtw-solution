@@ -254,3 +254,47 @@ test("loopback rejects duplicate query params (HPP), unexpected params on parame
     assert.deepEqual(await bad.json(), { error: "unexpected-parameter" });
   }
 });
+
+test("loopback rejects incompatible Changi mode/scenario pairs, cross-site Sec-Fetch-Site and returns Content-Length on HEAD", async (t) => {
+  const { server, url } = await start("<head></head><body>test</body>");
+  t.after(() => {
+    server.close();
+  });
+
+  // Cross-mode Changi scenarios fail closed with 400 incompatible-mode-scenario
+  const roadWithRail = await fetch(
+    `${url}api/v1/transport/changi?mode=road&scenario=rail-cancellation&terminal=T3`,
+  );
+  assert.equal(roadWithRail.status, 400);
+  assert.deepEqual(await roadWithRail.json(), { error: "incompatible-mode-scenario" });
+
+  const railWithRoad = await fetch(
+    `${url}api/v1/transport/changi?mode=rail&scenario=road-missing-segment&terminal=T3`,
+  );
+  assert.equal(railWithRoad.status, 400);
+  assert.deepEqual(await railWithRoad.json(), { error: "incompatible-mode-scenario" });
+
+  // Fetch Metadata guard blocks cross-site and cross-port same-site requests even without Origin
+  for (const site of ["cross-site", "same-site"]) {
+    const blocked = await fetch(`${url}api/v1/services.geojson`, {
+      headers: { "Sec-Fetch-Site": site },
+    });
+    assert.equal(blocked.status, 403, `Expected 403 for Sec-Fetch-Site: ${site}`);
+  }
+  for (const site of ["same-origin", "none"]) {
+    const allowed = await fetch(`${url}api/v1/services.geojson`, {
+      headers: { "Sec-Fetch-Site": site },
+    });
+    assert.equal(allowed.status, 200, `Expected 200 for Sec-Fetch-Site: ${site}`);
+  }
+
+  // HEAD returns exact Content-Length matching GET byte length with empty body
+  for (const ep of ["", "api/v1/services.geojson", "api/v1/green-mark/summary"]) {
+    const getRes = await fetch(`${url}${ep}`);
+    const getBytes = Buffer.byteLength(await getRes.text(), "utf8");
+    const headRes = await fetch(`${url}${ep}`, { method: "HEAD" });
+    assert.equal(headRes.status, 200);
+    assert.equal(Number(headRes.headers.get("content-length")), getBytes);
+    assert.equal(await headRes.text(), "");
+  }
+});

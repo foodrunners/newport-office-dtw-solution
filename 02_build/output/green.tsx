@@ -128,7 +128,11 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
               <select
                 aria-label="Selected indicator"
                 value={indicatorId}
-                onChange={(e) => setIndicatorId(e.target.value as GreenMarkIndicatorId)}
+                onChange={(e) => {
+                  const next = e.target.value as GreenMarkIndicatorId;
+                  setIndicatorId(next);
+                  location.hash = `green/${next}/${probeId}`;
+                }}
               >
                 {greenMarkIndicators.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -142,7 +146,11 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
               <select
                 aria-label="Evidence gate test case"
                 value={probeId}
-                onChange={(e) => setProbeId(e.target.value as GreenMarkProbeId)}
+                onChange={(e) => {
+                  const next = e.target.value as GreenMarkProbeId;
+                  setProbeId(next);
+                  location.hash = `green/${indicatorId}/${next}`;
+                }}
               >
                 {greenMarkProbes.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -243,7 +251,11 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
                   >
                     <b>{metric}</b>
                     <p>{need}</p>
-                    <a className="metric-link" href={`#green/${id}/${probeId}`}>
+                    <a
+                      className="metric-link"
+                      href={`#green/${id}/${probeId}`}
+                      onClick={() => document.querySelector(".gm-drill")?.scrollIntoView({ block: "start" })}
+                    >
                       {indicatorId === id ? "Selected in evidence gate" : "Inspect in evidence gate →"}
                     </a>
                   </div>

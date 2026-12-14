@@ -318,3 +318,29 @@ test("Investigation, Cost, Point Schedule CSV, Simulation CSV and GeoJSON export
   assert.equal(register.features.length, 41);
   assert.equal(validateRegisterGeometry(register).passed, true);
 });
+
+test("defaultPeerPoint avoids self-comparison and resolveInvestigationSelection normalizes deep-link params", async () => {
+  const { defaultPeerPoint } = await import("../02_build/output/historian.ts");
+  const { resolveInvestigationSelection } = await import("../02_build/output/investigation.ts");
+
+  assert.equal(defaultPeerPoint("L08-IAQ.CO2"), "IAQ-NW.CO2");
+  assert.equal(defaultPeerPoint("IAQ-NW.CO2"), "L08-IAQ.CO2");
+  assert.equal(defaultPeerPoint("VAV-SE.FLOW"), "L08-IAQ.CO2");
+  assert.notEqual(defaultPeerPoint("L08-IAQ.TEMP"), "L08-IAQ.TEMP");
+
+  assert.deepEqual(resolveInvestigationSelection(undefined, undefined, undefined), {
+    scenario: "fan",
+    zone: "SE",
+    minute: 660,
+  });
+  assert.deepEqual(resolveInvestigationSelection("outage", "NW", "390"), {
+    scenario: "outage",
+    zone: "NW",
+    minute: 390,
+  });
+  assert.deepEqual(resolveInvestigationSelection("bogus", "ZZ", "99999"), {
+    scenario: "fan",
+    zone: "SE",
+    minute: 660,
+  });
+});

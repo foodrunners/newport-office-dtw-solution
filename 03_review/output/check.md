@@ -1,5 +1,15 @@
 pass
-# Review · Loopback contract hardening, export verification & keyboard QA
+# Review · Loopback Fetch Metadata, URL reload fidelity & full table/form accessibility
+
+- `npm run check` (76 files linted with 0 warnings, strict TypeScript, 89/89 Node tests, `dist/index.html` SHA-256 `b2a22cd453d14f4b3cc7179916c1fb3bf2bfb51e1b8aa50ff7eca593278b7372`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - Interactive control changes in `#green`, `#review/travel` and `#review/investigation` sync `location.hash`, survive reload cleanly, and eliminate the `#green` bottom-card dead-link desync without scroll-jumping.
+  - Switching Historian `Proposed point` to `IAQ-NW.CO2` automatically swaps `Compare point` to `L08-IAQ.CO2` via `defaultPeerPoint` so self-comparison cannot occur.
+  - Every visible `<table>` across all 20 routes × 3 viewports (`1280×900`, `390×844`, `320×740`) now exposes a non-empty accessible name (`aria-label`).
+  - Invalid Cost draft submission marks empty/malformed inputs with `aria-invalid="true"` and `aria-describedby="cost-form-error"` linked to `#cost-form-error[role="alert"]`, clearing cleanly on valid submission.
+  - Live loopback checks confirm `400 incompatible-mode-scenario` on cross-mode Changi queries, `403` on cross-site/same-site `Sec-Fetch-Site`, and exact `Content-Length` on `HEAD` responses.
+
+## Loopback contract hardening, export verification & keyboard QA
 
 - `npm run check` (76 files linted with 0 warnings, strict TypeScript, 87/87 Node tests, `dist/index.html` SHA-256 `10c51f8c7fda4bd839840b3f00b6951dc600e45f65c0e9c9b710558a027e7b25`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests and zero unintended `localStorage` writes):

@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowLeft, Download, RefreshCw } from "lucide-react";
 import {
   compareReads,
   DATASET_REVISION,
+  defaultPeerPoint,
   formatSgt,
   formatValue,
   historianMappings,
@@ -128,7 +129,7 @@ function saveSyntheticJson(scenario: string, read: HistorianRead) {
 export function HistorianDrilldown({ selected, zone, layer }: Selection) {
   const [scenario, setScenario] = useState<HistorianScenarioId>(() => resolveScenario(selected));
   const [pointId, setPointId] = useState<string>(() => resolvePoint(zone));
-  const [peerId, setPeerId] = useState<string>(() => (resolvePoint(zone) === "IAQ-NW.CO2" ? "L08-IAQ.CO2" : "IAQ-NW.CO2"));
+  const [peerId, setPeerId] = useState<string>(() => defaultPeerPoint(resolvePoint(zone)));
   const [checkpointId, setCheckpointId] = useState<string>(() => resolveCheckpoint(resolveScenario(selected), layer));
 
   useEffect(() => {
@@ -136,6 +137,7 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
     const nextPoint = resolvePoint(zone);
     setScenario(nextScenario);
     setPointId(nextPoint);
+    setPeerId((prev) => (prev === nextPoint ? defaultPeerPoint(nextPoint) : prev));
     setCheckpointId(resolveCheckpoint(nextScenario, layer));
   }, [selected, zone, layer]);
 
@@ -207,6 +209,7 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
             onChange={(e) => {
               const nextPoint = e.target.value;
               setPointId(nextPoint);
+              setPeerId((prev) => (prev === nextPoint ? defaultPeerPoint(nextPoint) : prev));
               location.hash = `review/historian/${scenario}/${nextPoint}/${checkpoint.id}`;
             }}
           >

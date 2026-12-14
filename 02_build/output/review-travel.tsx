@@ -150,19 +150,25 @@ export function TravelGate({
   }, [localApi, mode, scenarioId, terminal, attempt]);
 
   const handleModeChange = (nextMode: TransportMode) => {
-    setMode(nextMode);
     const meta = changiScenarios.find((s) => s.id === scenarioId);
-    if (meta && !meta.appliesTo.includes(nextMode)) {
-      setScenarioId("unconnected");
-    }
+    const nextScenario: TransportScenarioId =
+      meta && !meta.appliesTo.includes(nextMode) ? "unconnected" : scenarioId;
+    setMode(nextMode);
+    setScenarioId(nextScenario);
+    location.hash = `review/travel/${nextMode}/${nextScenario}/${terminal}`;
   };
 
   const handleScenarioChange = (nextScenario: TransportScenarioId) => {
-    setScenarioId(nextScenario);
     const meta = changiScenarios.find((s) => s.id === nextScenario);
-    if (meta && !meta.appliesTo.includes(mode)) {
-      setMode(meta.defaultMode);
-    }
+    const nextMode: TransportMode = meta && !meta.appliesTo.includes(mode) ? meta.defaultMode : mode;
+    setMode(nextMode);
+    setScenarioId(nextScenario);
+    location.hash = `review/travel/${nextMode}/${nextScenario}/${terminal}`;
+  };
+
+  const handleTerminalChange = (nextTerminal: ChangiTerminal) => {
+    setTerminal(nextTerminal);
+    location.hash = `review/travel/${mode}/${scenarioId}/${nextTerminal}`;
   };
 
   const ev = state.evaluation;
@@ -227,7 +233,7 @@ export function TravelGate({
           <select
             aria-label="Selected Changi terminal"
             value={terminal}
-            onChange={(e) => setTerminal(resolveChangiTerminal(e.target.value))}
+            onChange={(e) => handleTerminalChange(resolveChangiTerminal(e.target.value))}
           >
             {CHANGI_TERMINALS.map((t) => (
               <option key={t.id} value={t.id}>

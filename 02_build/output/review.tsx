@@ -54,12 +54,19 @@ function Replay() {
 // Render only the prose and pipe tables used by the three bundled notes. No HTML injection.
 function Note({ text }: { text: string }) {
   const blocks = text.replace(/\r/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*|`/g, "").trim().split(/\n{2,}/);
+  let sectionTitle = "";
   return <>{blocks.map((block) => {
-    if (block.startsWith("# ")) return <h1 key={block}>{block.slice(2)}</h1>;
-    if (block.startsWith("## ")) return <h2 key={block}>{block.slice(3)}</h2>;
+    if (block.startsWith("# ")) {
+      sectionTitle = block.slice(2).trim();
+      return <h1 key={block}>{sectionTitle}</h1>;
+    }
+    if (block.startsWith("## ")) {
+      sectionTitle = block.slice(3).trim();
+      return <h2 key={block}>{sectionTitle}</h2>;
+    }
     if (!block.startsWith("|")) return <p key={block}>{block}</p>;
     const [head, , ...rows] = block.split("\n").map((row) => row.split("|").slice(1, -1).map((s) => s.trim()));
-    return <table key={block}>
+    return <table key={block} aria-label={sectionTitle || head.join(" · ")}>
       <thead><tr>{head.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
       <tbody>{rows.map(([label, ...values]) => <tr key={label}>
         <th scope="row">{label}</th>{values.map((v, i) => <td key={head[i+1]} data-label={head[i+1]}>{v}</td>)}
