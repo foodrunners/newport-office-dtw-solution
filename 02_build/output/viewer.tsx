@@ -25,13 +25,21 @@ const buildingViews: View[] = ["Whole", "Podium", "Sky gardens", "Roof"];
 const floorViews: View[] = ["3D", "Plan"];
 
 function release(obj: T.Object3D) {
+  const geometries = new Set<T.BufferGeometry>();
+  const materials = new Set<T.Material>();
   obj.traverse((m) => {
-    if (m instanceof T.Mesh) {
-      m.geometry.dispose();
-      m.material.dispose();
+    if (m instanceof T.Mesh || m instanceof T.Line || m instanceof T.Points) {
+      geometries.add(m.geometry);
+      if (Array.isArray(m.material)) {
+        for (const mat of m.material) materials.add(mat);
+      } else {
+        materials.add(m.material);
+      }
       if (m instanceof T.InstancedMesh) m.dispose();
     }
   });
+  for (const g of geometries) g.dispose();
+  for (const mat of materials) mat.dispose();
 }
 function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt: boolean) {
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: true });
@@ -83,7 +91,6 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
   }
   const rail = mrt ? railModel() : undefined;
   if (rail) scene.add(rail.group);
-  const nodes = Array.from(canvas.parentElement?.querySelectorAll<HTMLElement>("[data-anchor]") ?? []);
   const compass = canvas.parentElement?.querySelector<HTMLElement>(".compass i");
   let mode: View = mrt ? "MRT" : level ? "3D" : "Whole",
     angle = 0,
@@ -133,7 +140,8 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
     locate();
   }
   function locate() {
-    for (const node of nodes) {
+    const anchors = canvas.parentElement?.querySelectorAll<HTMLElement>("[data-anchor]") ?? [];
+    for (const node of anchors) {
       if (!node.dataset.anchor) continue;
       const p = new T.Vector3()
         .fromArray((node.dataset.anchor ?? "").split(",").map(Number))
@@ -149,8 +157,11 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
     }
   }
   function size() {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight;
+    if (w === 0 || h === 0) return;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio * 1.25, 2));
-    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    renderer.setSize(w, h, false);
     paint();
   }
   const observer = new ResizeObserver(size);
@@ -203,26 +214,29 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
     e.preventDefault();
     adjust(0, 0, e.deltaY > 0 ? 0.92 : 1.09);
   };
+  let disposed = false;
   return {
     adjust,
     focus,
     flag(zone: Zone) {
-      const node = nodes.find((n) => n.classList.contains("flag"));
+      const node = canvas.parentElement?.querySelector<HTMLElement>(".flag");
       if (node) {
         node.dataset.anchor = `${zone.badge[0]},${top(8)},${zone.badge[1]}`;
         locate();
       }
     },
     train(choice: RailChoice, t: number) {
+      if (disposed) return;
       rail?.move(choice, t);
       renderer.render(scene, cam);
     },
     moveAir(phase: number) {
-      if (!air) return;
+      if (disposed || !air) return;
       air.move(phase);
       renderer.render(scene, cam);
     },
     showServices(t: Trace, id: string) {
+      if (disposed) return;
       if (circuits) {
         scene.remove(circuits);
         release(circuits);
@@ -234,6 +248,8 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
       paint();
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
       observer.disconnect();
       canvas.onwheel =
         canvas.onpointerup =
@@ -286,7 +302,12 @@ export function Viewer({
     setMode(initial);
     if (!ref.current) return;
     const el = ref.current;
-    const lost = () => setFallback(true);
+    const lost = (event?: Event) => {
+      event?.preventDefault();
+      api.current?.dispose();
+      api.current = null;
+      setFallback(true);
+    };
     el.addEventListener("webglcontextlost", lost);
     try {
       api.current = create(el, level, cutaway, mrt);
@@ -311,6 +332,32 @@ export function Viewer({
       <div className={`view viewer ${level ? "isolated" : ""}`} data-view={mode}>
         <canvas
           ref={ref}
+          tabIndex={fallback ? -1 : 0}
+          onKeyDown={(e) => {
+            if (!api.current) return;
+            if (e.key === "ArrowLeft") {
+              e.preventDefault();
+              api.current.adjust(-0.22, 0);
+            } else if (e.key === "ArrowRight") {
+              e.preventDefault();
+              api.current.adjust(0.22, 0);
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              api.current.adjust(0, 0.14);
+            } else if (e.key === "ArrowDown") {
+              e.preventDefault();
+              api.current.adjust(0, -0.14);
+            } else if (e.key === "+" || e.key === "=") {
+              e.preventDefault();
+              api.current.adjust(0, 0, 1.15);
+            } else if (e.key === "-" || e.key === "_") {
+              e.preventDefault();
+              api.current.adjust(0, 0, 0.87);
+            } else if (e.key === "0" || e.key === "Home") {
+              e.preventDefault();
+              focus(initial);
+            }
+          }}
           aria-label={
             rail
               ? `Newport and MRT · ${rail.code} simulated train`

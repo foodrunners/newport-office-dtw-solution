@@ -328,3 +328,52 @@ test("disposable NDJSON store handles concurrent parallel rebuilds without temp-
   const entries = await readdir(dir);
   assert.deepEqual(entries, ["parallel.ndjson"]);
 });
+
+test("evaluatePointHistory and historian store fail closed on out-of-range canonical UTC clocks without throwing", async (t) => {
+  const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { evaluatePointHistory, mappingByPoint } = await import("../02_build/output/historian.ts");
+  const { openHistorianStore, STORE_SCHEMA } = await import("../02_build/output/historian-store.ts");
+
+  const mapping = mappingByPoint.get("L08-IAQ.CO2");
+  assert.ok(mapping);
+
+  // Safe integers beyond JS Date max (8.64e15) or beyond 4-digit ISO year (year 9999) or negative must not throw
+  for (const badNow of [-1, 999_999_999_999_999, 9_000_000_000_000_000]) {
+    const read = evaluatePointHistory([], mapping, badNow);
+    assert.equal(read.current.state, "invalid");
+    assert.equal(read.current.value, null);
+    assert.equal(read.current.reason, "invalid-clock-or-batch");
+    assert.match(read.evaluatedAtUtc, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  }
+
+  // Invalid mapping with out-of-range clock must also not throw RangeError
+  const restricted = evaluatePointHistory([], { pointId: "L08-IAQ.CO2" }, 9_000_000_000_000_000);
+  assert.equal(restricted.current.state, "restricted");
+  assert.match(restricted.evaluatedAtUtc, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+
+  // Persisted NDJSON store rejects negative or > year-9999 receivedAt timestamps
+  const dir = await mkdtemp(resolve(process.cwd(), ".local", "hist-badclock-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  const badFile = resolve(dir, "badclock.ndjson");
+  const header = JSON.stringify({
+    type: "header",
+    schema: STORE_SCHEMA,
+    provenance: "synthetic-fixture",
+    datasetRevision: "synthetic-l08-2026-12-r1",
+  });
+  const badRow = JSON.stringify({
+    type: "arrival",
+    scenario: "recovery",
+    pointId: "L08-IAQ.CO2",
+    receivedAt: -5000,
+    raw: {},
+  });
+  await writeFile(badFile, `${header}\n${badRow}\n`, "utf8");
+  await assert.rejects(
+    () => openHistorianStore({ dir, filename: "badclock.ndjson" }),
+    /Corrupt historian store/,
+  );
+});

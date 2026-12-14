@@ -8,6 +8,9 @@
   --line: #dce5e7;
   --sea: #00756d;
   --soft: #e5f5f1;
+  --mono: Consolas, "Courier New", monospace;
+  --focus: #b85400;
+  --focus-dark: #f4b068;
   --nav: 68px;
   font-synthesis: none;
   font-variant-numeric: tabular-nums;
@@ -40,8 +43,21 @@ button:disabled {
   cursor: not-allowed;
 }
 :focus-visible {
-  outline: 3px solid #e08d42;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
+}
+header :focus-visible,
+.budget :focus-visible,
+.b-train :focus-visible,
+.b-scrub :focus-visible,
+.lab-clock :focus-visible,
+.mrt-demo :focus-visible {
+  outline-color: var(--focus-dark);
+}
+header nav a:focus-visible,
+.viewer canvas:focus-visible,
+.device-index a:focus-visible {
+  outline-offset: -3px;
 }
 h1,
 h2,

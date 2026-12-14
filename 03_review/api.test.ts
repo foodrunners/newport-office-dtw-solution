@@ -298,3 +298,36 @@ test("loopback rejects incompatible Changi mode/scenario pairs, cross-site Sec-F
     assert.equal(await headRes.text(), "");
   }
 });
+
+test("loopback enforces canonical UTC clock bounds, structured JSON 404 on /api/* and defense-in-depth CSP", async (t) => {
+  const { server, url } = await start("<head></head><body>test</body>");
+  t.after(() => {
+    server.close();
+  });
+
+  // 15-digit ms value (> year 9999) would yield non-canonical "+033658-..." ISO strings and must fail closed
+  const futureAt = await fetch(
+    `${url}api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&at=999999999999999`,
+  );
+  assert.equal(futureAt.status, 400);
+  assert.deepEqual(await futureAt.json(), { error: "invalid-at-clock" });
+
+  // Unknown /api/* route returns structured JSON 404 while non-API 404 remains 404
+  const unknownApi = await fetch(`${url}api/v1/does-not-exist`);
+  assert.equal(unknownApi.status, 404);
+  assert.match(unknownApi.headers.get("content-type") ?? "", /^application\/json/);
+  assert.deepEqual(await unknownApi.json(), { error: "not-found" });
+
+  // Strict CSP on API routes locks out script/framing; HTML locks connect-src to 'self' and frame-ancestors 'none'
+  const apiRes = await fetch(`${url}api/v1/services.geojson`);
+  assert.equal(
+    apiRes.headers.get("content-security-policy"),
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+  const docRes = await fetch(url);
+  const docCsp = docRes.headers.get("content-security-policy") ?? "";
+  assert.match(docCsp, /connect-src 'self'/);
+  assert.match(docCsp, /frame-ancestors 'none'/);
+  assert.match(docCsp, /base-uri 'none'/);
+  assert.match(docCsp, /object-src 'none'/);
+});

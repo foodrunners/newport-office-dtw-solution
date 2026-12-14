@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import pathlib
@@ -5,6 +6,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from playwright.sync_api import expect, sync_playwright
 
 uri = pathlib.Path("dist/index.html").resolve().as_uri()
@@ -400,12 +402,20 @@ with sync_playwright() as p:
                 assert resp.status == 200, f"{ep} returned {resp.status}"
                 assert "no-store" in resp.headers.get("Cache-Control", ""), f"{ep} missing no-store"
                 assert resp.headers.get("Referrer-Policy") == "no-referrer", f"{ep} missing Referrer-Policy"
+                assert resp.headers.get("Content-Security-Policy") == "default-src 'none'; frame-ancestors 'none'", (
+                    f"{ep} CSP mismatch: {resp.headers.get('Content-Security-Policy')!r}"
+                )
+
+        with urllib.request.urlopen(base_url, timeout=5) as doc_resp:
+            doc_csp = doc_resp.headers.get("Content-Security-Policy", "")
+            assert "connect-src 'self'" in doc_csp and "frame-ancestors 'none'" in doc_csp, f"Doc CSP: {doc_csp!r}"
 
         # Verify HPP / unexpected parameter / cross-mode rejections live on loopback
         for bad_ep, expected_err in [
             ("api/v1/transport/changi?mode=rail&mode=bus&scenario=unconnected&terminal=T3", "duplicate-parameter"),
             ("api/v1/transport/changi?mode=road&scenario=rail-cancellation&terminal=T3", "incompatible-mode-scenario"),
             ("api/v1/green-mark/summary?unexpected=1", "unexpected-parameter"),
+            ("api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&at=999999999999999", "invalid-at-clock"),
         ]:
             try:
                 urllib.request.urlopen(base_url + bad_ep, timeout=5)
@@ -493,6 +503,40 @@ with sync_playwright() as p:
         expect(lpage.locator('[role="alert"]')).to_be_visible()
         expect(lpage.get_by_role("button", name="Export investigation JSON")).to_be_disabled()
         lpage.unroute("**/api/v1/investigation/maintenance")
+
+        # 7b. GTFS worker resilience under loopback CSP (0-byte, corrupt ZIP, valid ZIP + Remove file)
+        lerrors = []
+        lpage.on("pageerror", lambda err: lerrors.append(str(err)))
+        lpage.on("console", lambda m: lerrors.append(m.text) if m.type == "error" else None)
+        lpage.goto(base_url + "#site/1839626476", wait_until="load")
+        gtfs_input = lpage.locator('input[aria-label="Import GTFS ZIP"]')
+        gtfs_input.set_input_files({"name": "empty.zip", "mimeType": "application/zip", "buffer": b""})
+        expect(lpage.locator('.mrt-import [role="alert"]')).to_contain_text("non-empty GTFS ZIP")
+        assert gtfs_input.is_enabled(), "GTFS input stayed disabled after 0-byte file"
+
+        gtfs_input.set_input_files({"name": "corrupt.zip", "mimeType": "application/zip", "buffer": b"not-a-zip"})
+        expect(lpage.locator('.mrt-import [role="alert"]')).to_contain_text("Could not load timetable:")
+        assert gtfs_input.is_enabled(), "GTFS input stayed disabled after corrupt ZIP"
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("agency.txt", "agency_timezone,agency_name\nAsia/Singapore,Fixture\n")
+            zf.writestr("routes.txt", "route_id,route_type\new,1\n")
+            zf.writestr("stops.txt", "stop_id,stop_name,parent_station\nt,EW15,\nr,Raffles Place,\n")
+            zf.writestr(
+                "calendar.txt",
+                "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
+                "all,1,1,1,1,1,1,1,20260101,20271231\n",
+            )
+            zf.writestr("trips.txt", "route_id,trip_id,service_id,trip_headsign\new,t1,all,Eastbound\n")
+            zf.writestr("stop_times.txt", "trip_id,stop_id,stop_sequence,departure_time,pickup_type,timepoint\nt1,t,1,09:00:00,,1\nt1,r,2,09:03:00,,1\n")
+        gtfs_input.set_input_files({"name": "valid.zip", "mimeType": "application/zip", "buffer": buf.getvalue()})
+        remove_btn = lpage.locator(".mrt-import").get_by_role("button", name="Remove file")
+        expect(remove_btn).to_be_visible()
+        assert lpage.locator('.mrt-import [role="alert"]').count() == 0
+        remove_btn.click()
+        expect(lpage.locator(".mrt-import")).to_contain_text("No timetable loaded")
+        assert not lerrors, f"Loopback GTFS/CSP errors: {lerrors}"
         lctx.close()
     finally:
         proc.terminate()
@@ -502,6 +546,107 @@ with sync_playwright() as p:
             proc.kill()
             proc.wait(timeout=5)
 
+    # 8. Browser Back/Forward hash history, Historian self-compare disable, 3D WebGL keyboard orbit + context loss & WCAG 1.4.11 focus contrast
+    qctx = browser.new_context(viewport={"width": 1280, "height": 900}, offline=True, reduced_motion="reduce")
+    qpage = qctx.new_page()
+    qerrors = []
+    qpage.on("pageerror", lambda err: qerrors.append(str(err)))
+    qpage.on("console", lambda m: qerrors.append(m.text) if m.type == "error" else None)
+
+    # 8a. Back/Forward across interactive hash-synced views + empty oldURL HashChangeEvent resilience
+    qpage.goto(uri + "#building", wait_until="load")
+    qpage.goto(uri + "#green", wait_until="load")
+    qpage.locator('select[aria-label="Selected indicator"]').select_option("eui")
+    expect(qpage).to_have_url(uri + "#green/eui/unconnected")
+    qpage.goto(uri + "#review/travel", wait_until="load")
+    qpage.locator('select[aria-label="Changi corridor mode"]').select_option("road")
+    expect(qpage).to_have_url(uri + "#review/travel/road/unconnected/T3")
+    qpage.locator('select[aria-label="Changi gate test scenario"]').select_option("road-missing-segment")
+    expect(qpage).to_have_url(uri + "#review/travel/road/road-missing-segment/T3")
+    qpage.goto(uri + "#review/investigation/fan/SE/660", wait_until="load")
+    qpage.locator('select[aria-label="Investigation zone"]').select_option("NW")
+    expect(qpage).to_have_url(uri + "#review/investigation/fan/NW/660")
+
+    qpage.go_back()
+    expect(qpage).to_have_url(uri + "#review/investigation/fan/SE/660")
+    assert qpage.locator('select[aria-label="Investigation zone"]').input_value() == "SE"
+    qpage.go_back()
+    expect(qpage).to_have_url(uri + "#review/travel/road/road-missing-segment/T3")
+    assert qpage.locator('select[aria-label="Changi gate test scenario"]').input_value() == "road-missing-segment"
+    qpage.go_back()
+    expect(qpage).to_have_url(uri + "#review/travel/road/unconnected/T3")
+    qpage.go_back()
+    qpage.go_back()
+    expect(qpage).to_have_url(uri + "#green/eui/unconnected")
+    assert qpage.locator('select[aria-label="Selected indicator"]').input_value() == "eui"
+    qpage.go_forward()
+    qpage.go_forward()
+    qpage.go_forward()
+    expect(qpage).to_have_url(uri + "#review/travel/road/road-missing-segment/T3")
+
+    # Synthetic HashChangeEvent with empty oldURL must never throw
+    qpage.evaluate('window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: "", newURL: location.href }))')
+
+    # 8b. Historian Compare point disables active Proposed point option to prevent manual self-comparison
+    qpage.goto(uri + "#review/historian/recovery/L08-IAQ.CO2", wait_until="load")
+    assert qpage.locator('select[aria-label="Compare point"] option[value="L08-IAQ.CO2"]').is_disabled()
+    qpage.locator('select[aria-label="Proposed point"]').select_option("L08-IAQ.TEMP")
+    assert qpage.locator('select[aria-label="Compare point"] option[value="L08-IAQ.TEMP"]').is_disabled()
+    assert not qpage.locator('select[aria-label="Compare point"] option[value="L08-IAQ.CO2"]').is_disabled()
+
+    # 8c. CSS --mono token defined + WCAG 1.4.11 focus-visible contrast >= 3.0:1 on light and dark surfaces
+    css_metrics = qpage.evaluate("""() => {
+      const root = getComputedStyle(document.documentElement);
+      const mono = root.getPropertyValue("--mono").trim();
+      const focusLight = root.getPropertyValue("--focus").trim();
+      const focusDark = root.getPropertyValue("--focus-dark").trim();
+      return { mono, focusLight, focusDark };
+    }""")
+    assert css_metrics["mono"], f"--mono CSS token undefined: {css_metrics}"
+    assert css_metrics["focusLight"] and css_metrics["focusDark"], f"Focus tokens missing: {css_metrics}"
+
+    def _hex_lum(h: str) -> float:
+        h = h.lstrip("#")
+        rgb = [int(h[i : i + 2], 16) / 255.0 for i in (0, 2, 4)]
+        lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+    def _contrast(a: str, b: str) -> float:
+        la, lb = _hex_lum(a), _hex_lum(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+    assert _contrast(css_metrics["focusLight"], "#ffffff") >= 3.0, f"Low light focus contrast: {css_metrics}"
+    assert _contrast(css_metrics["focusLight"], "#eff4f5") >= 3.0, f"Low panel focus contrast: {css_metrics}"
+    assert _contrast(css_metrics["focusDark"], "#112936") >= 3.0, f"Low dark focus contrast: {css_metrics}"
+
+    # 8d. 3D WebGL keyboard orbit/reset + webglcontextlost clean fallback
+    qpage.goto(uri + "#building", wait_until="load")
+    canvas = qpage.locator(".viewer canvas")
+    assert canvas.get_attribute("tabindex") == "0", "3D canvas should be keyboard focusable"
+    canvas.focus()
+    assert qpage.evaluate("document.activeElement?.tagName") == "CANVAS"
+    compass_before = qpage.locator(".viewer .compass i").evaluate("el => el.style.transform")
+    qpage.keyboard.press("ArrowRight")
+    qpage.keyboard.press("ArrowRight")
+    compass_after = qpage.locator(".viewer .compass i").evaluate("el => el.style.transform")
+    assert compass_after != compass_before, f"Keyboard ArrowRight did not orbit 3D camera: {compass_before!r}"
+    qpage.keyboard.press("Home")
+    compass_reset = qpage.locator(".viewer .compass i").evaluate("el => el.style.transform")
+    assert compass_reset == compass_before, f"Keyboard Home did not reset 3D camera: {compass_reset!r} vs {compass_before!r}"
+
+    # Dispatch cancelable webglcontextlost: listener must preventDefault, dispose cleanly and render fallback
+    prevented = qpage.evaluate("""() => {
+      const c = document.querySelector(".viewer canvas");
+      const ev = new Event("webglcontextlost", { cancelable: true });
+      c.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    }""")
+    assert prevented is True, "webglcontextlost must call preventDefault()"
+    expect(qpage.locator('.viewer .fallback[role="status"]')).to_be_visible()
+    assert qpage.locator(".viewer canvas").get_attribute("tabindex") == "-1"
+    assert not qerrors, f"Queue 6 browser errors: {qerrors}"
+    qctx.close()
+
     browser.close()
 
-print("PASS: Stabilisation sweep - keyboard skip-link, ARIA landmarks/labels/headings, secondary nav contrast, travel & green hash sync, 20-route 1280/390/320px reduced-motion, no-WebGL guidance, operator guide & loopback recovery")
+print("PASS: Stabilisation sweep - keyboard skip-link, ARIA landmarks/labels/headings, secondary nav contrast, travel & green hash sync, Back/Forward history, 3D WebGL keyboard orbit/context-loss, GTFS worker resilience, CSP, WCAG 1.4.11 focus contrast, 20-route 1280/390/320px reduced-motion, no-WebGL guidance, operator guide & loopback recovery")

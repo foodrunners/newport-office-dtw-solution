@@ -1,4 +1,4 @@
-import { Component, type ReactNode, useState, useEffect } from "react";
+import { Component, type ReactNode, useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { Box, Map as MapIcon, ChartNoAxesCombined, Wallet, Layers3, Network, Activity } from "lucide-react";
 import "@fontsource-variable/dm-sans/index.css";
@@ -58,10 +58,20 @@ function App() {
   // Keep the Building cursor in memory when drilling into a detail page.
   const [study, setStudy] = useState<Study>({ scenario: "reference", minute: 660 });
   const [hash, setHash] = useState(location.hash);
+  const prevHash = useRef(location.hash);
   useEffect(() => {
     const sync = (event: HashChangeEvent) => {
-      const from = new URL(event.oldURL).hash.split("/");
+      let oldHash = prevHash.current;
+      if (event.oldURL) {
+        try {
+          oldHash = new URL(event.oldURL).hash;
+        } catch {
+          // Keep prevHash fallback if oldURL is empty or non-standard.
+        }
+      }
+      const from = oldHash.split("/");
       const to = location.hash.split("/");
+      prevHash.current = location.hash;
       setHash(location.hash);
       if ((from[0] === "" || from[0] === "#building") && to[0] === "#building") return;
       // Keep the direction controls in view when the map is stacked above them.

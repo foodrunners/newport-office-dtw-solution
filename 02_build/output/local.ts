@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import {
+  isCanonicalUtcMs,
   mappingByPoint,
   scenarioById,
   type HistorianScenarioId,
@@ -28,14 +29,18 @@ const validChangiModes = new Set<TransportMode>(["rail", "road"]);
 const changiScenarioById = new Map(changiScenarios.map((s) => [s.id, s]));
 const validChangiTerminals = new Set<ChangiTerminal>(CHANGI_TERMINALS.map((t) => t.id));
 
+const API_CSP = "default-src 'none'; frame-ancestors 'none'";
+const DOC_CSP =
+  "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
+
 function parseClockParam(raw: string | null): number | undefined | null {
   if (raw === null) return undefined;
   if (/^\d{1,15}$/.test(raw)) {
     const num = Number(raw);
-    return Number.isSafeInteger(num) ? num : null;
+    return isCanonicalUtcMs(num) ? num : null;
   }
   const parsed = parseCanonicalUtc(raw);
-  return parsed === undefined ? null : parsed;
+  return parsed !== undefined && isCanonicalUtcMs(parsed) ? parsed : null;
 }
 
 function validateQueryParams(
@@ -74,6 +79,7 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Content-Security-Policy", API_CSP);
     const secFetchSite = req.headers["sec-fetch-site"];
     if (
       req.headers.host !== host ||
@@ -112,6 +118,7 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
     };
 
     if (url.pathname === "/" || url.pathname === "/index.html") {
+      res.setHeader("Content-Security-Policy", DOC_CSP);
       send(200, "text/html; charset=utf-8", page);
     } else if (url.pathname === "/api/v1/services.geojson") {
       sendStaticApi("application/geo+json; charset=utf-8", geo);
@@ -192,6 +199,8 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
       }
       const payload = store.readPoint(scenarioParam as HistorianScenarioId, pointParam, atParam);
       send(200, "application/json; charset=utf-8", JSON.stringify(payload));
+    } else if (url.pathname.startsWith("/api/")) {
+      send(404, "application/json; charset=utf-8", JSON.stringify({ error: "not-found" }));
     } else {
       send(404);
     }
@@ -209,7 +218,13 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   try {
     const html = await readFile(new URL("../../dist/index.html", import.meta.url), "utf8");
-    const { url } = await start(html);
+    const { server, url } = await start(html);
+    const stop = () => {
+      server.close();
+      server.closeIdleConnections();
+    };
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
     process.stdout.write(`${url}\n`);
   } catch (error) {
     console.error("Cannot serve the study. Run npm run check before npm start.", error);

@@ -16,6 +16,8 @@ type Service = { start: string; end: string; days: boolean[]; exceptions: Map<st
 type Entry = { id: number; station: Code; next: string; seconds: number; service: string };
 export type Schedule = { services: Map<string, Service>; entries: Entry[]; from: string; until: string };
 export const maxZip = 16 * 1024 * 1024;
+export const maxUnzipped = 64 * 1024 * 1024;
+export type ParseLimits = { maxZipBytes?: number; maxUnzippedBytes?: number };
 
 function check(ok: unknown, reason: string): asserts ok {
   if (!ok) throw Error(reason);
@@ -41,8 +43,11 @@ function columns(line: string) {
   check(!quoted, "Invalid GTFS quotation.");
   return [...result, field];
 }
-function archive(zip: Uint8Array) {
-  check(zip.length <= maxZip, "Use a GTFS ZIP up to 16 MiB.");
+function archive(zip: Uint8Array, limits?: ParseLimits) {
+  const zipLimit = limits?.maxZipBytes ?? maxZip;
+  const unzippedLimit = limits?.maxUnzippedBytes ?? maxUnzipped;
+  check(zip.length > 0, "Empty GTFS archive.");
+  check(zip.length <= zipLimit, "Use a GTFS ZIP up to 16 MiB.");
   let bytes = 0;
   const seen = new Set<string>();
   const files = unzipSync(zip, {
@@ -51,10 +56,15 @@ function archive(zip: Uint8Array) {
       check(!seen.has(f.name), "Duplicate GTFS file.");
       seen.add(f.name);
       bytes += f.originalSize;
-      check(bytes <= 64 * 1024 * 1024, "Selected tables exceed 64 MiB.");
+      check(bytes <= unzippedLimit, "Selected tables exceed 64 MiB.");
       return true;
     },
   });
+  let actualBytes = 0;
+  for (const raw of Object.values(files)) {
+    actualBytes += raw.byteLength;
+    check(actualBytes <= unzippedLimit, "Selected tables exceed 64 MiB.");
+  }
   return function rows(
     name: string,
     required: string,
@@ -105,11 +115,12 @@ function validDate(key: string) {
   );
   return key;
 }
-export function parseSchedule(zip: Uint8Array): Schedule {
-  const rows = archive(zip);
+export function parseSchedule(zip: Uint8Array, limits?: ParseLimits): Schedule {
+  const rows = archive(zip, limits);
   const services = new Map<string, Service>();
   const entries: Entry[] = [];
   let singapore = false,
+    seenFeedInfo = false,
     from = "",
     until = "";
   rows("agency", "agency_timezone", (get) => {
@@ -121,10 +132,13 @@ export function parseSchedule(zip: Uint8Array): Schedule {
     "feed_info",
     "feed_publisher_name",
     (get) => {
+      check(!seenFeedInfo, "Expected a single feed_info row.");
+      seenFeedInfo = true;
       from = get("feed_start_date");
       until = get("feed_end_date");
       if (from) validDate(from);
       if (until) validDate(until);
+      if (from && until) check(from <= until, "Invalid feed_info date range.");
     },
     true,
   );

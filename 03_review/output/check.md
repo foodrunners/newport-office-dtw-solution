@@ -1,5 +1,16 @@
 pass
-# Review · Loopback Fetch Metadata, URL reload fidelity & full table/form accessibility
+# Review · Queue 6 backend/frontend resilience, Back/Forward history, 3D WebGL keyboard/context-loss & WCAG 1.4.11 focus contrast
+
+- `npm run check` (76 files linted with 0 warnings, strict TypeScript, 92/92 Node tests, `dist/index.html` SHA-256 `57a8de57027f741edd466165458e02a38a9c6bb3a79947f9c0898e05b6382203`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - Loopback serves strict `Content-Security-Policy` headers on API (`default-src 'none'; frame-ancestors 'none'`) and document (`connect-src 'self'`, `frame-ancestors 'none'`) responses, rejects out-of-range `at=999999999999999` with `400 invalid-at-clock`, and returns structured JSON `404 { error: "not-found" }` on unknown `/api/*` routes.
+  - Under live loopback CSP, the local GTFS worker cleanly rejects 0-byte and corrupt ZIP files without locking `<input type="file">`, loads a valid synthetic ZIP archive, and resets cleanly via `Remove file` with zero CSP/console errors.
+  - Browser Back/Forward traversal across `#building`, `#green/eui/unconnected`, `#review/travel/road/road-missing-segment/T3`, and `#review/investigation/fan/NW/660` restores URL hashes and control values cleanly; synthetic `HashChangeEvent` with empty `oldURL` throws zero errors.
+  - Historian `Compare point` disables the currently selected `Proposed point` option dynamically, preventing manual self-comparison.
+  - CSS `--mono` is defined and `:focus-visible` contrast tokens (`#b85400` on white/`#eff4f5` >= `4.4:1`, `#f4b068` on `#112936` >= `8.0:1`) pass WCAG 2.1 SC 1.4.11 (`>= 3.0:1`) with inset `-3px` rings on `header nav a`, `.viewer canvas` and `.device-index a`.
+  - Building 3D `<canvas>` supports keyboard focus (`tabIndex=0`), orbits via `ArrowRight` (verified on `.compass i`), resets via `Home`, and on cancelable `webglcontextlost` calls `preventDefault()`, disposes resources, renders `.fallback[role="status"]` and removes the canvas from tab order (`tabIndex=-1`).
+
+## Loopback Fetch Metadata, URL reload fidelity & full table/form accessibility
 
 - `npm run check` (76 files linted with 0 warnings, strict TypeScript, 89/89 Node tests, `dist/index.html` SHA-256 `b2a22cd453d14f4b3cc7179916c1fb3bf2bfb51e1b8aa50ff7eca593278b7372`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):

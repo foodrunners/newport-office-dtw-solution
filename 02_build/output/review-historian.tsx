@@ -228,7 +228,7 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
             onChange={(e) => setPeerId(e.target.value)}
           >
             {historianMappings.map((m) => (
-              <option key={m.pointId} value={m.pointId}>
+              <option key={m.pointId} value={m.pointId} disabled={m.pointId === pointId}>
                 {m.pointId} ({m.unit} · {m.scope})
               </option>
             ))}

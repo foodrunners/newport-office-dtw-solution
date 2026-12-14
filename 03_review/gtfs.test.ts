@@ -121,3 +121,34 @@ test("departure ordering uses exact seconds across midnight, not rounded minute 
     ],
   );
 });
+
+test("empty archive, inverted or multi-row feed_info and compressed/inflated ZIP size caps fail closed", async () => {
+  const { parseSchedule } = await reader();
+  assert.throws(() => parseSchedule(new Uint8Array(0)), /Empty GTFS archive/);
+  assert.throws(
+    () =>
+      parseSchedule(
+        zip({
+          ...files,
+          feed_info: "feed_publisher_name,feed_start_date,feed_end_date\nTest,20261231,20261201",
+        }),
+      ),
+    /feed_info/,
+  );
+  assert.throws(
+    () =>
+      parseSchedule(
+        zip({
+          ...files,
+          feed_info:
+            "feed_publisher_name,feed_start_date,feed_end_date\nOne,20261201,20261231\nTwo,20261201,20261231",
+        }),
+      ),
+    /feed_info/,
+  );
+
+  // Archive exceeding compressed or decompressed byte limits fails closed
+  const validZip = zip();
+  assert.throws(() => parseSchedule(validZip, { maxZipBytes: validZip.length - 1 }), /GTFS ZIP/);
+  assert.throws(() => parseSchedule(validZip, { maxUnzippedBytes: 128 }), /exceed/i);
+});

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   DATASET_REVISION,
   historianCatalog,
+  isCanonicalUtcMs,
   mappingByPoint,
   readArrivalsAt,
   scenarioById,
@@ -100,8 +101,7 @@ function parseStoreContent(text: string): readonly StoredScenarioArrival[] {
       !scenarioById.has(row.scenario as HistorianScenarioId) ||
       typeof row.pointId !== "string" ||
       !mappingByPoint.has(row.pointId) ||
-      typeof row.receivedAt !== "number" ||
-      !Number.isSafeInteger(row.receivedAt) ||
+      !isCanonicalUtcMs(row.receivedAt) ||
       !row.raw ||
       typeof row.raw !== "object" ||
       Array.isArray(row.raw)

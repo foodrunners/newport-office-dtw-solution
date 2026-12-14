@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useState, useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Pause, Play, RotateCcw, Upload } from "lucide-react";
 import district from "../../01_evidence/output/district.json" with { type: "json" };
 import {
@@ -22,21 +22,31 @@ const entrance = (code: Code) => district.stops.find((s) => s.id === stations[co
 const path = (code: Code) => `#site/${stations[code].entrance}`;
 const external = { target: "_blank", rel: "noreferrer" };
 
+const WORKER_TIMEOUT_MS = 15000;
+
 function Departures({ code, way, now }: Choice & { now: number }) {
   const [feed, setFeed] = useState<Schedule>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const job = useRef<Worker | null>(null);
-  useEffect(
-    () => () => {
-      job.current?.terminate();
-      job.current = null;
-    },
-    [],
-  );
+  const timer = useRef<number | null>(null);
+  const stopJob = useCallback(() => {
+    if (timer.current !== null) {
+      window.clearTimeout(timer.current);
+      timer.current = null;
+    }
+    job.current?.terminate();
+    job.current = null;
+  }, []);
+  useEffect(() => () => stopJob(), [stopJob]);
   async function read(file: File) {
+    stopJob();
     setError("");
     setFeed(undefined);
+    if (file.size === 0) {
+      setError("Select a non-empty GTFS ZIP archive.");
+      return;
+    }
     if (file.size > maxZip) {
       setError("Select a GTFS ZIP up to 16 MiB.");
       return;
@@ -46,24 +56,41 @@ function Departures({ code, way, now }: Choice & { now: number }) {
       const worker = new Reader();
       job.current = worker;
       const done = () => {
-        worker.terminate();
-        job.current = null;
+        if (job.current !== worker) return false;
+        stopJob();
         setBusy(false);
+        return true;
       };
+      timer.current = window.setTimeout(() => {
+        if (done()) setError("Timed out reading timetable archive.");
+      }, WORKER_TIMEOUT_MS);
       worker.onmessage = ({ data }) => {
-        done();
-        setFeed(data.feed);
-        if (data.error) setError(`Could not load timetable: ${data.error}`);
+        if (!done()) return;
+        if (!data || typeof data !== "object") {
+          setError("Could not read schedule data from worker.");
+          return;
+        }
+        const reply = data as { feed?: Schedule; error?: unknown };
+        if (reply.error) {
+          setError(`Could not load timetable: ${String(reply.error)}`);
+          return;
+        }
+        if (reply.feed && Array.isArray(reply.feed.entries) && reply.feed.services instanceof Map) {
+          setFeed(reply.feed);
+        } else {
+          setError("Could not read schedule data from worker.");
+        }
+      };
+      worker.onmessageerror = () => {
+        if (done()) setError("Could not read schedule data from worker.");
       };
       worker.onerror = () => {
-        done();
-        setError("The schedule reader could not run. Try a current browser.");
+        if (done()) setError("The schedule reader could not run. Try a current browser.");
       };
       const buffer = await file.arrayBuffer();
       if (job.current === worker) worker.postMessage(buffer, [buffer]);
     } catch {
-      job.current?.terminate();
-      job.current = null;
+      stopJob();
       setBusy(false);
       setError("Could not read this file.");
     }
@@ -116,7 +143,13 @@ function Departures({ code, way, now }: Choice & { now: number }) {
           />
         </label>
         {feed && (
-          <button type="button" onClick={() => setFeed(undefined)}>
+          <button
+            type="button"
+            onClick={() => {
+              setFeed(undefined);
+              setError("");
+            }}
+          >
             Remove file
           </button>
         )}
