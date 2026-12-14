@@ -3,6 +3,7 @@ import {
   isCanonicalUtcMs,
   isPointMapping,
   MAX_CANONICAL_UTC_MS,
+  parseCanonicalUtc,
   type Arrival,
   type ClassifiedArrival,
   type PointMapping,
@@ -866,15 +867,17 @@ function isNonNegativeInt(value: unknown): value is number {
 export function isValidHistorianRead(
   payload: unknown,
   expectedPoint?: string,
+  expectedAt?: number,
 ): payload is HistorianRead {
   if (!isPlainRecord(payload)) return false;
   if (
     payload.schema !== HISTORIAN_SCHEMA ||
     payload.provenance !== "synthetic-fixture" ||
     typeof payload.datasetRevision !== "string" ||
-    typeof payload.evaluatedAt !== "number" ||
-    !Number.isSafeInteger(payload.evaluatedAt) ||
-    typeof payload.evaluatedAtUtc !== "string"
+    !isCanonicalUtcMs(payload.evaluatedAt) ||
+    (expectedAt !== undefined && payload.evaluatedAt !== expectedAt) ||
+    typeof payload.evaluatedAtUtc !== "string" ||
+    payload.evaluatedAtUtc !== new Date(payload.evaluatedAt).toISOString()
   ) {
     return false;
   }
@@ -892,6 +895,9 @@ export function isValidHistorianRead(
     typeof current.source !== "string" ||
     typeof current.nativeTag !== "string" ||
     typeof current.mappingRevision !== "string" ||
+    (current.observedAt !== null &&
+      (typeof current.observedAt !== "string" || parseCanonicalUtc(current.observedAt) === undefined)) ||
+    (current.receivedAt !== null && !isCanonicalUtcMs(current.receivedAt)) ||
     typeof current.maxAgeMs !== "number" ||
     !Number.isFinite(current.maxAgeMs) ||
     current.maxAgeMs <= 0
@@ -920,12 +926,13 @@ export function isValidHistorianRead(
   }
 
   if (!Array.isArray(payload.series) || !Array.isArray(payload.arrivals)) return false;
+  if (summary.totalBuckets !== payload.series.length) return false;
   for (const bucket of payload.series) {
     if (!isPlainRecord(bucket)) return false;
     if (
       typeof bucket.observedAt !== "string" ||
-      typeof bucket.receivedAt !== "number" ||
-      !Number.isFinite(bucket.receivedAt) ||
+      parseCanonicalUtc(bucket.observedAt) === undefined ||
+      !isCanonicalUtcMs(bucket.receivedAt) ||
       typeof bucket.state !== "string" ||
       !VALID_BUCKET_STATES.has(bucket.state) ||
       typeof bucket.unit !== "string" ||
@@ -946,8 +953,7 @@ export function isValidHistorianRead(
   for (const arrival of payload.arrivals) {
     if (
       !isPlainRecord(arrival) ||
-      typeof arrival.receivedAt !== "number" ||
-      !Number.isFinite(arrival.receivedAt) ||
+      !isCanonicalUtcMs(arrival.receivedAt) ||
       typeof arrival.outcome !== "string"
     ) {
       return false;

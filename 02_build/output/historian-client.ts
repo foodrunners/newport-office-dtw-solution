@@ -30,7 +30,7 @@ async function fetchLocalPoint(
   });
   if (!response.ok) throw new Error(`Historian API returned ${response.status}`);
   const parsed: unknown = await response.json();
-  if (!isValidHistorianRead(parsed, pointId)) {
+  if (!isValidHistorianRead(parsed, pointId, at)) {
     throw new Error("Historian API payload failed contract check");
   }
   return parsed;
@@ -66,7 +66,10 @@ export function useHistorianReads(
           loading: false,
           failed: false,
           primary: readScenarioHistory(scenario, primaryPointId, at),
-          peer: readScenarioHistory(scenario, peerPointId, at),
+          peer:
+            primaryPointId === peerPointId
+              ? null
+              : readScenarioHistory(scenario, peerPointId, at),
           attempt: 0,
         },
   );
@@ -76,12 +79,13 @@ export function useHistorianReads(
   }, []);
 
   useEffect(() => {
+    const samePoint = primaryPointId === peerPointId;
     if (!local) {
       setState({
         loading: false,
         failed: false,
         primary: readScenarioHistory(scenario, primaryPointId, at),
-        peer: readScenarioHistory(scenario, peerPointId, at),
+        peer: samePoint ? null : readScenarioHistory(scenario, peerPointId, at),
         attempt,
       });
       return;
@@ -91,14 +95,13 @@ export function useHistorianReads(
     let active = true;
     // Clear prior readings while requesting or on outage so stale numbers never masquerade as current.
     setState({ loading: true, failed: false, primary: null, peer: null, attempt });
-    const samePoint = primaryPointId === peerPointId;
     Promise.all([
       fetchLocalPoint(scenario, primaryPointId, at, controller.signal),
       samePoint ? Promise.resolve(null) : fetchLocalPoint(scenario, peerPointId, at, controller.signal),
     ])
       .then(([primary, peer]) => {
         if (!active) return;
-        setState({ loading: false, failed: false, primary, peer: peer ?? primary, attempt });
+        setState({ loading: false, failed: false, primary, peer, attempt });
       })
       .catch(() => {
         if (!active) return;

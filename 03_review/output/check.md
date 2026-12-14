@@ -1,5 +1,13 @@
 pass
-# Review · Queue 6 Green Mark loopback parity, request-target & UTC bounds, Simulation reset, Register landmarks & Planner recovery
+# Review · Queue 6 URI/encoding hardening, Historian clock-binding, Building loopback parity & Site/Trends/a11y polish
+
+- `npm run check` (77 files linted with 0 warnings, strict TypeScript, 99/99 Node tests, `dist/index.html` SHA-256 `c5d97c66231f74dfade569a8b704078d6b2c4a80ad7e37cfe7e9affd5ef89db5`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - Live loopback rejects oversized query strings (`> 2048` bytes → `414 uri-too-long`), raw dot-segment traversal (`/api/v1/../api/v1/services.geojson` → `400 invalid-request-target`), and malformed percent-encoding (`%ZZ` → `400 malformed-percent-encoding`) with structured JSON errors.
+  - Building's **Green Mark · Selected indicator** panel and **Operational investigation** synthetic maintenance disclosure both query loopback APIs in server mode, reject tampered 200 JSON (`FAKE CERTIFIED` / `provenance: "live-cmms"`), withhold unverified data, disable `Export readiness JSON`, display `[role="alert"]` alerts and recover cleanly via `Retry`, while offline `file://` stays zero-network.
+  - Building L8/L9 selected equipment links expose `aria-current="true"`, Building Historian comparison text renders hyphen-free `primary missing`, `#site` stop buttons expose `aria-pressed`, `#site/device/VAV-SE` SVG marker includes an approximate-anchor `<title>` (`not surveyed`), and empty/unknown `#site/device` states provide direct `#site` and `#review/assets` recovery links.
+
+## Queue 6 Green Mark loopback parity, request-target & UTC bounds, Simulation reset, Register landmarks & Planner recovery
 
 - `npm run check` (76 files linted with 0 warnings, strict TypeScript, 96/96 Node tests, `dist/index.html` SHA-256 `41d40c03724b25bcb9edb1187ec38c87d87f62e5005817d1f8935e2b2022c37e`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):

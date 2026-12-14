@@ -39,6 +39,25 @@ export function trendLine(
   return path;
 }
 
+export function frameIndexForMinute(minute: number, length: number): number {
+  if (!Number.isFinite(length) || length <= 1) return 0;
+  if (!Number.isFinite(minute)) return 0;
+  const raw = Math.round((minute - start) / step);
+  return Math.max(0, Math.min(length - 1, raw));
+}
+
+export function safeSeriesBounds(
+  values: readonly number[],
+  tick: number,
+): Readonly<{ lo: number; hi: number }> {
+  const stepTick = Number.isFinite(tick) && tick > 0 ? tick : 1;
+  const finite = values.filter((v) => Number.isFinite(v));
+  if (finite.length === 0) return { lo: 0, hi: stepTick };
+  const lo = Math.floor(Math.min(...finite) / stepTick) * stepTick;
+  const hi = Math.max(lo + stepTick, Math.ceil(Math.max(...finite) / stepTick) * stepTick);
+  return { lo, hi };
+}
+
 export function resolveSimulationSelection(initial: readonly (string | undefined)[]): Readonly<{
   scenario: Scenario;
   zoneId: Room["id"];

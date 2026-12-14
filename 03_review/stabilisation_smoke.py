@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 import os
@@ -5,6 +6,7 @@ import pathlib
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from playwright.sync_api import expect, sync_playwright
@@ -410,22 +412,36 @@ with sync_playwright() as p:
             doc_csp = doc_resp.headers.get("Content-Security-Policy", "")
             assert "connect-src 'self'" in doc_csp and "frame-ancestors 'none'" in doc_csp, f"Doc CSP: {doc_csp!r}"
 
-        # Verify HPP / unexpected parameter / cross-mode rejections live on loopback
-        for bad_ep, expected_err in [
-            ("api/v1/transport/changi?mode=rail&mode=bus&scenario=unconnected&terminal=T3", "duplicate-parameter"),
-            ("api/v1/transport/changi?mode=road&scenario=rail-cancellation&terminal=T3", "incompatible-mode-scenario"),
-            ("api/v1/green-mark/summary?unexpected=1", "unexpected-parameter"),
-            ("api/v1/green-mark/summary?indicator=iaq&indicator=eui&probe=unconnected", "duplicate-parameter"),
-            ("api/v1/green-mark/summary?indicator=bogus&probe=unconnected", "invalid-green-mark-parameter"),
-            ("api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&at=999999999999999", "invalid-at-clock"),
+        # Verify HPP / unexpected parameter / cross-mode / malformed percent-encoding rejections live on loopback
+        for bad_ep, expected_status, expected_err in [
+            ("api/v1/transport/changi?mode=rail&mode=bus&scenario=unconnected&terminal=T3", 400, "duplicate-parameter"),
+            ("api/v1/transport/changi?mode=road&scenario=rail-cancellation&terminal=T3", 400, "incompatible-mode-scenario"),
+            ("api/v1/green-mark/summary?unexpected=1", 400, "unexpected-parameter"),
+            ("api/v1/green-mark/summary?indicator=iaq&indicator=eui&probe=unconnected", 400, "duplicate-parameter"),
+            ("api/v1/green-mark/summary?indicator=bogus&probe=unconnected", 400, "invalid-green-mark-parameter"),
+            ("api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&at=999999999999999", 400, "invalid-at-clock"),
+            ("api/v1/historian/points?scenario=recovery&point=%ZZ", 400, "malformed-percent-encoding"),
+            (f"api/v1/services.geojson?pad={'a' * 2100}", 414, "uri-too-long"),
         ]:
             try:
                 urllib.request.urlopen(base_url + bad_ep, timeout=5)
-                raise AssertionError(f"Expected 400 on {bad_ep}")
+                raise AssertionError(f"Expected {expected_status} on {bad_ep}")
             except urllib.error.HTTPError as exc:
-                assert exc.code == 400, f"{bad_ep} returned {exc.code}"
+                assert exc.code == expected_status, f"{bad_ep} returned {exc.code}"
                 body = json.loads(exc.read().decode("utf-8"))
                 assert body.get("error") == expected_err, f"{bad_ep} body: {body}"
+
+        # Raw dot-segment traversal must fail closed with 400 invalid-request-target
+        parsed_base = urllib.parse.urlparse(base_url)
+        conn = http.client.HTTPConnection(parsed_base.hostname or "127.0.0.1", parsed_base.port, timeout=5)
+        try:
+            conn.request("GET", "/api/v1/../api/v1/services.geojson", headers={"Host": parsed_base.netloc})
+            raw_resp = conn.getresponse()
+            raw_body = json.loads(raw_resp.read().decode("utf-8"))
+            assert raw_resp.status == 400, f"Expected 400 on dot-segment traversal, got {raw_resp.status}"
+            assert raw_body.get("error") == "invalid-request-target", raw_body
+        finally:
+            conn.close()
 
         lctx = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
         lpage = lctx.new_page()
@@ -531,6 +547,54 @@ with sync_playwright() as p:
         expect(lpage.locator(".gm-drill")).to_contain_text("Energy use intensity")
         expect(lpage.locator(".gm-drill")).to_contain_text("Local loopback API")
         expect(lpage.get_by_role("button", name="Export readiness JSON")).to_be_enabled()
+
+        # 7a2. Building loopback parity: Green Mark & Maintenance fail closed on tampered 200 JSON and recover via Retry
+        lpage.route(
+            "**/api/v1/green-mark/summary*",
+            lambda r: r.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "provenance": "study-readiness-gate",
+                    "certificationClaim": True,
+                    "qualifiedForVerification": True,
+                    "badgeText": "FAKE CERTIFIED",
+                }),
+            ),
+        )
+        lpage.route(
+            "**/api/v1/investigation/maintenance",
+            lambda r: r.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "schema": "newport.maintenance-log.v1",
+                    "provenance": "live-cmms",
+                    "readOnly": True,
+                    "autoDispatch": False,
+                    "acknowledgementEnabled": False,
+                    "records": [],
+                }),
+            ),
+        )
+        lpage.goto(base_url + "#building", wait_until="load")
+        b_gm = lpage.locator(".b-gm-selected")
+        expect(b_gm.locator('[role="alert"]')).to_be_visible()
+        expect(b_gm).not_to_contain_text("FAKE CERTIFIED")
+        expect(b_gm.get_by_role("button", name="Export readiness JSON")).to_be_disabled()
+        lpage.unroute("**/api/v1/green-mark/summary*")
+        b_gm.locator('[role="alert"]').get_by_role("button", name="Retry").click()
+        expect(b_gm).to_contain_text("Local API")
+        expect(b_gm.get_by_role("button", name="Export readiness JSON")).to_be_enabled()
+
+        b_inv = lpage.locator(".b-inv")
+        b_inv.locator('[data-inv-preset="fan-proof"]').click()
+        b_inv.locator(".b-inv-maint summary").click()
+        expect(b_inv.locator('.b-inv-maint [role="alert"]')).to_contain_text("Maintenance log API unavailable")
+        expect(b_inv.locator(".b-inv-maint")).not_to_contain_text("SYNTH-WO-2026-001")
+        lpage.unroute("**/api/v1/investigation/maintenance")
+        b_inv.locator('.b-inv-maint [role="alert"]').get_by_role("button", name="Retry").click()
+        expect(b_inv.locator(".b-inv-maint")).to_contain_text("SYNTH-WO-2026-001")
 
         # 7b. GTFS worker resilience under loopback CSP (0-byte, corrupt ZIP, valid ZIP + Remove file)
         lerrors = []
@@ -709,6 +773,26 @@ with sync_playwright() as p:
     qpage.get_by_role("button", name="Reload saved drafts").click()
     expect(qpage.locator(".ledger")).to_contain_text("External tab update")
     qpage.evaluate("localStorage.removeItem('newport.draft.v1')")
+
+    # 8h. Building asset aria-current, Historian hyphen-free compare text, Site aria-pressed, SVG device title & empty-device recovery
+    qpage.goto(uri + "#building/8/L08-AHU", wait_until="load")
+    expect(qpage.locator('aside a.pick.selected')).to_have_attribute("aria-current", "true")
+    expect(qpage.locator(".b-hist-compare")).to_contain_text("primary missing")
+    expect(qpage.locator(".b-hist-compare")).not_to_contain_text("primary-missing")
+
+    qpage.goto(uri + "#site/410478304", wait_until="load")
+    expect(qpage.locator('aside button.pick.selected')).to_have_attribute("aria-pressed", "true")
+    expect(qpage.locator('aside button.pick:not(.selected)').first).to_have_attribute("aria-pressed", "false")
+
+    qpage.goto(uri + "#site/device/VAV-SE", wait_until="load")
+    assert "not surveyed" in qpage.locator('svg g[data-site-device="VAV-SE"] title').text_content().lower()
+
+    qpage.goto(uri + "#site/device", wait_until="load")
+    expect(qpage.locator("aside")).not_to_contain_text("matches “”")
+    expect(qpage.locator('aside a[href="#site"]')).to_be_visible()
+    qpage.goto(uri + "#site/device/UNKNOWN", wait_until="load")
+    expect(qpage.locator("aside")).to_contain_text("UNKNOWN")
+    expect(qpage.locator('aside a[href="#site"]')).to_be_visible()
 
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()

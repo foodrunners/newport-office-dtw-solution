@@ -270,6 +270,7 @@ function Detail({ level, active, zone }: { level: number; active?: string; zone:
             <a
               key={a.id}
               className={`pick ${active === a.id ? "selected" : ""}`}
+              aria-current={active === a.id ? "true" : undefined}
               href={`#building/${level}/${a.id}`}
             >
               <Icon color={`#${a.color.toString(16).padStart(6, "0")}`} />

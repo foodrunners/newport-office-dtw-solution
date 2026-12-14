@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, RefreshCw } from "lucide-react";
 import type { StudyControl } from "./building-trends";
 import {
   investigateScenario,
@@ -7,6 +7,7 @@ import {
   type FanProofEntry,
   type ZoneComparisonEntry,
 } from "./investigation";
+import { useMaintenanceHistory } from "./local-clients";
 import type { Zone } from "./services";
 
 function shortProofTag(status: FanProofEntry["proofStatus"]): string {
@@ -32,9 +33,11 @@ export function ZoneInvestigation({
   setStudy,
   zone,
 }: StudyControl & { zone: Zone }) {
+  const maint = useMaintenanceHistory();
+  const activeMaint = maint.records ?? [];
   const report = useMemo(
-    () => investigateScenario(study.scenario, study.minute, zone.id),
-    [study.scenario, study.minute, zone.id],
+    () => investigateScenario(study.scenario, study.minute, zone.id, activeMaint),
+    [study.scenario, study.minute, zone.id, activeMaint],
   );
   const finding = report.findings[0];
 
@@ -144,12 +147,32 @@ export function ZoneInvestigation({
 
           <details className="b-inv-maint">
             <summary>
-              Read-only synthetic maintenance ({finding.maintenance.length})
+              Read-only synthetic maintenance (
+              {maint.failed ? "unavailable" : maint.records === null ? "checking…" : finding.maintenance.length}
+              )
             </summary>
             <p className="muted">
-              Synthetic study log only · read-only reference, never auto-dispatched or acknowledged.
+              {maint.mode === "local-api"
+                ? "Local API · synthetic study log"
+                : "Offline synthetic study log"}{" "}
+              · read-only reference, never auto-dispatched or acknowledged.
             </p>
-            {finding.maintenance.length ? (
+            {maint.failed ? (
+              <div className="b-hist-alert" role="alert">
+                <AlertTriangle size={16} />
+                <div>
+                  <b>Maintenance log API unavailable.</b>
+                  <p>Check the local read-only server. No fallback records are fabricated.</p>
+                  <button type="button" className="secondary" onClick={maint.retry}>
+                    <RefreshCw size={14} /> Retry
+                  </button>
+                </div>
+              </div>
+            ) : maint.records === null ? (
+              <p className="muted" aria-live="polite">
+                Checking local read-only synthetic maintenance log…
+              </p>
+            ) : finding.maintenance.length ? (
               <ul>
                 {finding.maintenance.map((rec) => (
                   <li key={rec.recordId}>

@@ -432,3 +432,66 @@ test("resolveSimulationSelection, clampPlanYear and assetLevelFor normalize deep
   assert.equal(assetLevelFor("L09-IAQ"), 9);
   assert.equal(assetLevelFor("L99-FAKE"), null);
 });
+
+test("isValidHistorianRead binds evaluatedAt clock, canonical UTC timestamps and summary/series parity", async () => {
+  const { isValidHistorianRead, readScenarioHistory, historianScenarios } = await import(
+    "../02_build/output/historian.ts"
+  );
+
+  const at = historianScenarios[0].defaultAt;
+  const good = readScenarioHistory("recovery", "L08-IAQ.CO2", at);
+  assert.equal(isValidHistorianRead(good, "L08-IAQ.CO2", at), true);
+
+  // Wrong requested clock fails closed
+  assert.equal(isValidHistorianRead(good, "L08-IAQ.CO2", at + 1000), false);
+  // Mismatched evaluatedAtUtc fails closed
+  assert.equal(
+    isValidHistorianRead({ ...good, evaluatedAtUtc: "2000-01-01T00:00:00.000Z" }, "L08-IAQ.CO2", at),
+    false,
+  );
+  // Negative or post-9999 evaluatedAt fails closed
+  assert.equal(
+    isValidHistorianRead({ ...good, evaluatedAt: -1000, evaluatedAtUtc: "1969-12-31T23:59:59.000Z" }),
+    false,
+  );
+  // Summary/series count mismatch fails closed
+  assert.equal(
+    isValidHistorianRead({ ...good, summary: { ...good.summary, totalBuckets: good.series.length + 1 } }),
+    false,
+  );
+  // Non-canonical bucket timestamp or out-of-range arrival receipt fails closed
+  assert.equal(
+    isValidHistorianRead({
+      ...good,
+      series: good.series.map((b, i) => (i === 0 ? { ...b, observedAt: "not-a-timestamp" } : b)),
+    }),
+    false,
+  );
+  assert.equal(
+    isValidHistorianRead({
+      ...good,
+      arrivals: good.arrivals.map((a, i) => (i === 0 ? { ...a, receivedAt: -5 } : a)),
+    }),
+    false,
+  );
+});
+
+test("frameIndexForMinute and safeSeriesBounds prevent out-of-bounds crashes and NaN SVG ranges", async () => {
+  const { frameIndexForMinute, safeSeriesBounds } = await import("../02_build/output/trends.ts");
+
+  // 193 frames (06:00..22:00 at 5-minute steps)
+  assert.equal(frameIndexForMinute(360, 193), 0);
+  assert.equal(frameIndexForMinute(660, 193), 60);
+  assert.equal(frameIndexForMinute(1320, 193), 192);
+  // Out-of-bounds, non-step and NaN minutes clamp safely
+  assert.equal(frameIndexForMinute(0, 193), 0);
+  assert.equal(frameIndexForMinute(9999, 193), 192);
+  assert.equal(frameIndexForMinute(663, 193), 61);
+  assert.equal(frameIndexForMinute(Number.NaN, 193), 0);
+
+  // Empty or non-finite series values return safe finite SVG bounds
+  assert.deepEqual(safeSeriesBounds([], 100), { lo: 0, hi: 100 });
+  assert.deepEqual(safeSeriesBounds([Number.NaN, Number.POSITIVE_INFINITY], 1), { lo: 0, hi: 1 });
+  assert.deepEqual(safeSeriesBounds([520, 740], 100), { lo: 500, hi: 800 });
+  assert.deepEqual(safeSeriesBounds([24.2], 1), { lo: 24, hi: 25 });
+});

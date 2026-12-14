@@ -41,6 +41,48 @@ const validGreenMarkProbes = new Set<GreenMarkProbeId>(greenMarkProbes.map((p) =
 const API_CSP = "default-src 'none'; frame-ancestors 'none'";
 const DOC_CSP =
   "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
+const MAX_REQUEST_URL_LENGTH = 2048;
+
+function validateRawRequestTarget(
+  rawUrl: string,
+): "uri-too-long" | "invalid-request-target" | "malformed-percent-encoding" | null {
+  if (rawUrl.length > MAX_REQUEST_URL_LENGTH) return "uri-too-long";
+  if (!rawUrl.startsWith("/") || rawUrl.startsWith("//") || rawUrl.startsWith("/\\")) {
+    return "invalid-request-target";
+  }
+  for (let i = 0; i < rawUrl.length; i += 1) {
+    const code = rawUrl.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return "invalid-request-target";
+  }
+  if (/%00/i.test(rawUrl)) return "invalid-request-target";
+
+  const qIndex = rawUrl.indexOf("?");
+  const rawPath = qIndex === -1 ? rawUrl : rawUrl.slice(0, qIndex);
+  const rawQuery = qIndex === -1 ? "" : rawUrl.slice(qIndex + 1);
+
+  if (
+    rawPath.includes("\\") ||
+    /(^|\/)\.\.?(\/|$)/.test(rawPath) ||
+    /%(?:2e|2f|5c)/i.test(rawPath)
+  ) {
+    return "invalid-request-target";
+  }
+  try {
+    decodeURIComponent(rawPath);
+  } catch {
+    return "malformed-percent-encoding";
+  }
+  if (rawQuery.length > 0) {
+    for (const part of rawQuery.split("&")) {
+      try {
+        decodeURIComponent(part.replace(/\+/g, " "));
+      } catch {
+        return "malformed-percent-encoding";
+      }
+    }
+  }
+  return null;
+}
 
 function parseClockParam(raw: string | null): number | undefined | null {
   if (raw === null) return undefined;
@@ -83,47 +125,63 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
 
   const server = createServer((req, res) => {
     const host = `127.0.0.1:${req.socket.localPort}`;
+    const rawUrl = req.url ?? "/";
+    const isApiRequest = rawUrl.startsWith("/api/");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Content-Security-Policy", API_CSP);
+
+    const send = (
+      status: number,
+      contentType?: string,
+      body?: string,
+      extraHeaders?: Record<string, string>,
+    ) => {
+      const headers: Record<string, string> = { ...extraHeaders };
+      if (contentType) headers["Content-Type"] = contentType;
+      if (body !== undefined) headers["Content-Length"] = String(Buffer.byteLength(body, "utf8"));
+      res.writeHead(status, headers);
+      res.end(req.method === "HEAD" ? undefined : body);
+    };
+    const sendError = (status: number, code: string, extraHeaders?: Record<string, string>) => {
+      if (isApiRequest) {
+        send(status, "application/json; charset=utf-8", JSON.stringify({ error: code }), extraHeaders);
+        return;
+      }
+      send(status, undefined, undefined, extraHeaders);
+    };
+
     const secFetchSite = req.headers["sec-fetch-site"];
     if (
       req.headers.host !== host ||
       (req.headers.origin !== undefined && req.headers.origin !== `http://${host}`) ||
       (secFetchSite !== undefined && secFetchSite !== "same-origin" && secFetchSite !== "none")
     ) {
-      res.writeHead(403).end();
+      sendError(403, "forbidden");
       return;
     }
     if (req.method !== "GET" && req.method !== "HEAD") {
-      res.writeHead(405, { Allow: "GET, HEAD" }).end();
+      sendError(405, "method-not-allowed", { Allow: "GET, HEAD" });
       return;
     }
-    const send = (status: number, contentType?: string, body?: string) => {
-      const headers: Record<string, string> = {};
-      if (contentType) headers["Content-Type"] = contentType;
-      if (body !== undefined) headers["Content-Length"] = String(Buffer.byteLength(body, "utf8"));
-      res.writeHead(status, headers);
-      res.end(req.method === "HEAD" ? undefined : body);
-    };
 
-    const rawUrl = req.url ?? "/";
+    const targetError = validateRawRequestTarget(rawUrl);
+    if (targetError) {
+      sendError(targetError === "uri-too-long" ? 414 : 400, targetError);
+      return;
+    }
     let url: URL;
     try {
-      if (!rawUrl.startsWith("/") || rawUrl.startsWith("//") || rawUrl.startsWith("/\\")) {
-        send(400);
-        return;
-      }
       url = new URL(rawUrl, `http://${host}`);
       if (url.origin !== `http://${host}`) {
-        send(400);
+        sendError(400, "invalid-request-target");
         return;
       }
     } catch {
-      send(400);
+      sendError(400, "invalid-request-target");
       return;
     }
 

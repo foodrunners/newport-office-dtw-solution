@@ -1,23 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeft, Download, RefreshCw } from "lucide-react";
 import {
-  defaultMaintenanceHistory,
   investigateScenario,
   investigationPresets,
-  isValidMaintenancePayload,
   resolveInvestigationSelection,
   validateInvestigationReport,
   type InvestigationReport,
-  type SyntheticMaintenanceRecord,
 } from "./investigation";
+import { useMaintenanceHistory } from "./local-clients";
 import type { Selection } from "./review";
 import { zones, type Zone } from "./services";
 import { cases, clock, type Scenario } from "./simulation";
-
-const local =
-  location.protocol === "http:" &&
-  location.hostname === "127.0.0.1" &&
-  Boolean(document.querySelector('meta[name="newport-local"][content="v1"]'));
 
 const TIME_STOPS: readonly { minute: number; label: string }[] = [
   { minute: 390, label: "06:30 SGT · Unoccupied (scheduled off)" },
@@ -52,10 +45,10 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
   const [showAllMaint, setShowAllMaint] = useState(false);
 
   // Read-only synthetic maintenance history: fetched from local API on loopback, bundled offline.
-  const [maintRecords, setMaintRecords] = useState<readonly SyntheticMaintenanceRecord[] | null>(
-    local ? null : defaultMaintenanceHistory,
-  );
-  const [maintFailed, setMaintFailed] = useState(false);
+  const maint = useMaintenanceHistory();
+  const local = maint.mode === "local-api";
+  const maintRecords = maint.records;
+  const maintFailed = maint.failed;
 
   useEffect(() => {
     const next = resolveInvestigationSelection(selected, zone, layer);
@@ -70,39 +63,6 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
     setMinute(nextMinute);
     location.hash = `review/investigation/${nextScenario}/${nextZone}/${nextMinute}`;
   };
-
-  useEffect(() => {
-    if (!local || maintFailed) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    let active = true;
-    setMaintRecords(null);
-    fetch("/api/v1/investigation/maintenance", {
-      signal: controller.signal,
-      redirect: "error",
-      cache: "no-store",
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("Maintenance log request failed");
-        const payload: unknown = await res.json();
-        if (!isValidMaintenancePayload(payload)) {
-          throw new Error("Invalid maintenance payload");
-        }
-        if (active) setMaintRecords(payload.records);
-      })
-      .catch(() => {
-        if (active) {
-          setMaintRecords(null);
-          setMaintFailed(true);
-        }
-      })
-      .finally(() => clearTimeout(timer));
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [maintFailed]);
 
   const activeMaint = maintRecords ?? [];
   const report = useMemo(
@@ -353,7 +313,7 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
                 <div>
                   <code>{eq.deviceId}</code> · <b>{eq.name}</b>{" "}
                   <small className="muted">
-                    ({eq.level} · {eq.zones.join(", ")} · {eq.role.replace("-", " ")})
+                    ({eq.level} · {eq.zones.join(", ")} · {eq.role.replaceAll("-", " ")})
                   </small>
                 </div>
                 <div className="inv-equip-links">
@@ -384,9 +344,10 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
               <input
                 type="checkbox"
                 checked={showAllMaint}
+                disabled={maintRecords === null || maintFailed}
                 onChange={(e) => setShowAllMaint(e.target.checked)}
               />
-              Show all study records ({activeMaint.length})
+              Show all study records{maintRecords !== null ? ` (${maintRecords.length})` : ""}
             </label>
           </div>
 
@@ -399,14 +360,14 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
                 <button
                   type="button"
                   className="secondary"
-                  onClick={() => setMaintFailed(false)}
+                  onClick={maint.retry}
                 >
                   <RefreshCw size={14} /> Retry
                 </button>
               </div>
             </div>
           ) : maintRecords === null ? (
-            <p className="muted">Checking local read-only synthetic maintenance log…</p>
+            <p className="muted" aria-live="polite">Checking local read-only synthetic maintenance log…</p>
           ) : visibleMaintenance.length === 0 ? (
             <p className="muted">
               No synthetic maintenance record linked to the currently implicated device(s). Toggle

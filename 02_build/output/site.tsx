@@ -122,6 +122,10 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
               data-site-device={deviceFeature.id}
               transform={`translate(${devicePos[0]}, ${devicePos[1]}) scale(${1 / zoom})`}
             >
+              <title>
+                {deviceFeature.properties.tag} · {deviceFeature.properties.name} (approximate
+                diagram anchor, not surveyed)
+              </title>
               <circle r={15} fill="rgba(0, 117, 109, 0.25)" stroke="#00756d" strokeWidth={2.5} />
               <circle r={5} fill="#112936" stroke="white" strokeWidth={1.5} />
             </g>
@@ -138,7 +142,7 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
             title="Zoom out"
             aria-label="Zoom out"
             disabled={zoom <= 1}
-            onClick={() => setZoom(zoom - 0.5)}
+            onClick={() => setZoom((z) => Math.max(1, Number((z - 0.5).toFixed(2))))}
           >
             <Minus />
           </button>
@@ -150,7 +154,7 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
             title="Zoom in"
             aria-label="Zoom in"
             disabled={zoom >= 3}
-            onClick={() => setZoom(zoom + 0.5)}
+            onClick={() => setZoom((z) => Math.min(3, Number((z + 0.5).toFixed(2))))}
           >
             <Plus />
           </button>
@@ -222,9 +226,16 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
             <>
               <p className="kicker">Site context · Device lookup</p>
               <h1>Unknown device</h1>
-              <p className="muted">No device matches “{next}” in the Level 8 service register.</p>
+              <p className="muted">
+                {next
+                  ? `No device matches “${next}” in the Level 8 service register.`
+                  : "No device ID was specified in the URL. Choose a device from the service register or return to the site map."}
+              </p>
               <a className="inline" href="#review/assets">
                 Open service register
+              </a>
+              <a className="inline" href="#site">
+                All nearby stops &amp; MRT
               </a>
             </>
           )
@@ -243,7 +254,12 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
               Selected stops and entrances. Distances are straight lines from the model origin, not
               walking routes.
             </p>
-            <button type="button" className={`pick ${!sel ? "selected" : ""}`} onClick={center}>
+            <button
+              type="button"
+              className={`pick ${!sel ? "selected" : ""}`}
+              aria-pressed={!sel}
+              onClick={center}
+            >
               <Building2 />
               <span>
                 Newport Plaza<small>Approximate footprint</small>
@@ -253,6 +269,7 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
               <button
                 type="button"
                 className={`pick ${sel === s.id ? "selected" : ""}`}
+                aria-pressed={sel === s.id}
                 key={s.id}
                 onClick={() => {
                   location.hash = `site/${s.id}`;

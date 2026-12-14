@@ -136,7 +136,7 @@ function compareSummary(primary: HistorianRead, peer: HistorianRead): string {
   if (cmp.reason === "incompatible-units") {
     return `vs ${cmp.peerPointId}: Incompatible units`;
   }
-  return `vs ${cmp.peerPointId}: Comparison withheld (${cmp.reason.replace("-", " ")})`;
+  return `vs ${cmp.peerPointId}: Comparison withheld (${cmp.reason.replaceAll("-", " ")})`;
 }
 
 export function ZoneHistorian({ zone, deviceId }: { zone: Zone; deviceId?: string }) {
@@ -205,7 +205,7 @@ export function ZoneHistorian({ zone, deviceId }: { zone: Zone; deviceId?: strin
           </div>
         </div>
       ) : loading || !primary ? (
-        <p className="muted">Checking synthetic historian…</p>
+        <p className="muted" aria-live="polite">Checking synthetic historian…</p>
       ) : (
         <>
           <div className="b-hist-card" data-historian-state={primary.current.state}>

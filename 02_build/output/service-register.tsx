@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import { validateRegisterGeometry } from "./geometry-validation";
 import { mappingByPoint } from "./historian";
+import { isLocalHistorianMode } from "./historian-client";
 import {
   defaultIfcCrosswalk,
   resolveIfcCrosswalk,
@@ -11,10 +12,6 @@ import { register, searchRegister } from "./register";
 import type { Selection } from "./review";
 import { zones } from "./services";
 
-const local =
-  location.protocol === "http:" &&
-  location.hostname === "127.0.0.1" &&
-  Boolean(document.querySelector('meta[name="newport-local"][content="v1"]'));
 const systems = { cooling: "Cooling", power: "Electrical", bms: "BMS" };
 const metrics = { cooling: "temp", power: "power", bms: "co2" } as const;
 
@@ -29,6 +26,7 @@ function save(model: typeof register) {
 }
 
 export function Register({ selected, zone, layer }: Selection) {
+  const local = isLocalHistorianMode();
   const [model, setModel] = useState<typeof register | null>(local ? null : register);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
@@ -65,7 +63,7 @@ export function Register({ selected, zone, layer }: Selection) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [failed]);
+  }, [local, failed]);
 
   const geometry = useMemo(() => (model ? validateRegisterGeometry(model) : null), [model]);
 

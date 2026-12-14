@@ -15,7 +15,15 @@ import {
   type Room,
   type Scenario,
 } from "./simulation";
-import { display, trendLine, trends, units, type Metric } from "./trends";
+import {
+  display,
+  frameIndexForMinute,
+  safeSeriesBounds,
+  trendLine,
+  trends,
+  units,
+  type Metric,
+} from "./trends";
 import type { Zone } from "./services";
 import { layers as evidence } from "./green";
 
@@ -39,8 +47,7 @@ function Plot({
     unit = units.get(id);
   const values = day.map((f) => f.points[id].value).filter((n): n is number => typeof n === "number");
   const tick = metric === "flow" || metric === "co2" ? 100 : 1;
-  const lo = Math.floor(Math.min(...values) / tick) * tick,
-    hi = Math.max(lo + tick, Math.ceil(Math.max(...values) / tick) * tick);
+  const { lo, hi } = safeSeriesBounds(values, tick);
   const y = (v: number) => 51 - (42 * (v - lo)) / (hi - lo);
   const sample = frame.points[id];
   const title =
@@ -121,7 +128,11 @@ export function ZoneTrends({
   const room = rooms.find((r) => r.id === zone.id) ?? rooms[3];
   const [playing, play] = useState(false);
   const day = useMemo(() => simulate(scenario), [scenario]);
-  const index = (minute - start) / step;
+  const index = frameIndexForMinute(minute, day.length);
+  useEffect(() => {
+    void scenario;
+    play(false);
+  }, [scenario]);
   useEffect(() => {
     if (!playing) return;
     if (minute >= end) {

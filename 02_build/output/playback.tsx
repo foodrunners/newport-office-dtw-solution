@@ -20,7 +20,16 @@ import {
 } from "./simulation";
 import "./playback.css";
 
-import { display, resolveSimulationSelection, trendLine, trends, units, type Metric } from "./trends";
+import {
+  display,
+  frameIndexForMinute,
+  resolveSimulationSelection,
+  safeSeriesBounds,
+  trendLine,
+  trends,
+  units,
+  type Metric,
+} from "./trends";
 const centres = { NW: [-38, -12], NE: [-8, -17], SW: [-41, 17], SE: [-9, 16] };
 
 function exportDay(day: Frame[]) {
@@ -121,8 +130,7 @@ function Chart({
   const series = [...day, ...refDay]
     .map((f) => f.points[id].value)
     .filter((v): v is number => typeof v === "number");
-  const lo = Math.floor(Math.min(...series)),
-    hi = Math.max(lo + 1, Math.ceil(Math.max(...series)));
+  const { lo, hi } = safeSeriesBounds(series, 1);
   const x = (t: number) => 49 + (525 * (t - start)) / (end - start);
   const y = (v: number) => 185 - ((v - lo) / (hi - lo)) * 164;
   const value = frame.points[id].value;
@@ -311,15 +319,15 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
   }, [name, zoneId, time, field, navSeq]);
 
   const day = useMemo(() => (scenario === "reference" ? refDay : simulate(scenario)), [scenario]);
-  const index = (minute - start) / step;
+  const index = frameIndexForMinute(minute, day.length);
   const frame = day[index];
   useEffect(() => {
     if (!playing) return;
-    if (minute === end) {
+    if (minute >= end) {
       setPlaying(false);
       return;
     }
-    const timer = window.setTimeout(() => setMinute(minute + step), 350);
+    const timer = window.setTimeout(() => setMinute((m) => Math.min(end, m + step)), 350);
     return () => window.clearTimeout(timer);
   }, [playing, minute]);
   useEffect(() => {

@@ -388,3 +388,88 @@ test("loopback blocks protocol-relative request targets and serves validated par
   assert.equal(badProbe.status, 400);
   assert.deepEqual(await badProbe.json(), { error: "invalid-green-mark-parameter" });
 });
+
+test("loopback rejects oversized URIs, dot-segment/encoded traversal, malformed percent-encoding and emits structured JSON API errors", async (t) => {
+  const { server, url } = await start("<head></head><body>test</body>");
+  t.after(() => {
+    server.close();
+  });
+  const parsedUrl = new URL(url);
+  const rawGet = (rawPath: string, headers: Record<string, string> = {}) =>
+    new Promise<{ status: number | undefined; contentType: string | undefined; body: string }>(
+      (resolve, reject) => {
+        request(
+          {
+            host: "127.0.0.1",
+            port: Number(parsedUrl.port),
+            path: rawPath,
+            method: "GET",
+            headers: { Host: parsedUrl.host, ...headers },
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on("data", (chunk: Buffer) => chunks.push(chunk));
+            res.on("end", () =>
+              resolve({
+                status: res.statusCode,
+                contentType: res.headers["content-type"],
+                body: Buffer.concat(chunks).toString("utf8"),
+              }),
+            );
+          },
+        )
+          .on("error", reject)
+          .end();
+      },
+    );
+
+  // Oversized URI (> 2048 bytes) fails closed with 414 + JSON error on /api/*
+  const oversized = await rawGet(`/api/v1/services.geojson?pad=${"a".repeat(2100)}`);
+  assert.equal(oversized.status, 414);
+  assert.match(oversized.contentType ?? "", /^application\/json/);
+  assert.deepEqual(JSON.parse(oversized.body), { error: "uri-too-long" });
+
+  // Dot-segment traversal, encoded separators/dots and null bytes fail closed with 400
+  for (const badTarget of [
+    "/api/v1/../api/v1/services.geojson",
+    "/api/v1/./services.geojson",
+    "/api/v1/%2e%2e/api/v1/services.geojson",
+    "/api/v1%2fservices.geojson",
+    "/api/v1%5cservices.geojson",
+    "/api/v1/services.geojson?x=%00",
+  ]) {
+    const res = await rawGet(badTarget);
+    assert.equal(res.status, 400, `Expected 400 for ${badTarget}, got ${res.status}`);
+    assert.match(res.contentType ?? "", /^application\/json/);
+    assert.deepEqual(JSON.parse(res.body), { error: "invalid-request-target" });
+  }
+
+  // Malformed percent-encoding in pathname or query fails closed with 400 (never silently replaced)
+  for (const badEncoding of [
+    "/api/v1/historian/points?scenario=recovery&point=%ZZ",
+    "/api/v1/historian/points?scenario=recovery&point=%E0%A4%A",
+    "/api/v1/green-mark/summary?indicator=%ZZ&probe=unconnected",
+    "/api/v1/%E0%A4%A",
+  ]) {
+    const res = await rawGet(badEncoding);
+    assert.equal(res.status, 400, `Expected 400 for ${badEncoding}, got ${res.status}`);
+    assert.match(res.contentType ?? "", /^application\/json/);
+    assert.deepEqual(JSON.parse(res.body), { error: "malformed-percent-encoding" });
+  }
+  const nonApiBadEncoding = await rawGet("/%E0%A4%A");
+  assert.equal(nonApiBadEncoding.status, 400);
+
+  // Structured JSON errors on /api/* for 403 and 405 while keeping Allow header
+  const forbidden = await fetch(`${url}api/v1/services.geojson`, {
+    headers: { Origin: "https://example.org" },
+  });
+  assert.equal(forbidden.status, 403);
+  assert.match(forbidden.headers.get("content-type") ?? "", /^application\/json/);
+  assert.deepEqual(await forbidden.json(), { error: "forbidden" });
+
+  const notAllowed = await fetch(`${url}api/v1/services.geojson`, { method: "POST" });
+  assert.equal(notAllowed.status, 405);
+  assert.equal(notAllowed.headers.get("allow"), "GET, HEAD");
+  assert.match(notAllowed.headers.get("content-type") ?? "", /^application\/json/);
+  assert.deepEqual(await notAllowed.json(), { error: "method-not-allowed" });
+});

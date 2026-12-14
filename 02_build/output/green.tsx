@@ -1,11 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowUpRight, Download, ExternalLink, RefreshCw, Unplug } from "lucide-react";
 import {
   buildGreenMarkExport,
-  evaluateGreenMarkEvidence,
   greenMarkIndicators,
   greenMarkProbes,
-  isValidGreenMarkEvaluation,
   resolveGreenMarkIndicator,
   resolveGreenMarkProbe,
   validateGreenMarkExport,
@@ -13,7 +11,7 @@ import {
   type GreenMarkIndicatorId,
   type GreenMarkProbeId,
 } from "./green-mark";
-import { isLocalHistorianMode } from "./historian-client";
+import { useGreenMarkEvaluation } from "./local-clients";
 import "./green.css";
 
 export const layers = [
@@ -62,79 +60,14 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
     () => resolveGreenMarkIndicator(selected).id,
   );
   const [probeId, setProbeId] = useState<GreenMarkProbeId>(() => resolveGreenMarkProbe(probe));
-  const localApi = isLocalHistorianMode();
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<{
-    loading: boolean;
-    failed: boolean;
-    evaluation: GreenMarkEvaluation | null;
-    attempt: number;
-  }>(() =>
-    localApi
-      ? { loading: true, failed: false, evaluation: null, attempt: 0 }
-      : {
-          loading: false,
-          failed: false,
-          evaluation: evaluateGreenMarkEvidence(
-            resolveGreenMarkIndicator(selected).id,
-            resolveGreenMarkProbe(probe),
-          ),
-          attempt: 0,
-        },
-  );
 
   useEffect(() => {
     setIndicatorId(resolveGreenMarkIndicator(selected).id);
     setProbeId(resolveGreenMarkProbe(probe));
   }, [selected, probe]);
 
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
-
-  useEffect(() => {
-    if (!localApi) {
-      setState({
-        loading: false,
-        failed: false,
-        evaluation: evaluateGreenMarkEvidence(indicatorId, probeId),
-        attempt,
-      });
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
-    let active = true;
-    // Clear prior evaluation while loading or on API loss so stale gates never masquerade as current.
-    setState({ loading: true, failed: false, evaluation: null, attempt });
-    const params = new URLSearchParams({ indicator: indicatorId, probe: probeId });
-    fetch(`/api/v1/green-mark/summary?${params.toString()}`, {
-      signal: controller.signal,
-      redirect: "error",
-      cache: "no-store",
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`Green Mark API returned ${res.status}`);
-        return res.json();
-      })
-      .then((parsed: unknown) => {
-        if (!active) return;
-        if (!isValidGreenMarkEvaluation(parsed, { indicatorId, probeId })) {
-          throw new Error("Green Mark API payload failed contract check");
-        }
-        setState({ loading: false, failed: false, evaluation: parsed, attempt });
-      })
-      .catch(() => {
-        if (!active) return;
-        setState({ loading: false, failed: true, evaluation: null, attempt });
-      })
-      .finally(() => window.clearTimeout(timer));
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [localApi, indicatorId, probeId, attempt]);
-
-  const evaluation = state.evaluation;
+  const { mode, loading, failed, evaluation, retry } = useGreenMarkEvaluation(indicatorId, probeId);
+  const localApi = mode === "local-api";
   const ind = evaluation?.indicator ?? resolveGreenMarkIndicator(indicatorId);
 
   return (
@@ -176,7 +109,7 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
               <button
                 type="button"
                 className="secondary"
-                disabled={!evaluation || state.failed}
+                disabled={!evaluation || failed}
                 onClick={() => evaluation && downloadReadinessPack(evaluation)}
               >
                 <Download size={16} /> Export readiness JSON
@@ -229,7 +162,7 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
             </label>
           </div>
 
-          {state.failed && (
+          {failed && (
             <div className="gm-outage" role="alert">
               <p>
                 <b>Local Green Mark gate API unavailable.</b> Prior readiness outputs have been
@@ -242,7 +175,7 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
             </div>
           )}
 
-          {state.loading && !evaluation && (
+          {loading && !evaluation && (
             <p className="muted" aria-live="polite">
               Checking local Green Mark readiness gate…
             </p>
