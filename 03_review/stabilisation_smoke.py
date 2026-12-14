@@ -415,6 +415,8 @@ with sync_playwright() as p:
             ("api/v1/transport/changi?mode=rail&mode=bus&scenario=unconnected&terminal=T3", "duplicate-parameter"),
             ("api/v1/transport/changi?mode=road&scenario=rail-cancellation&terminal=T3", "incompatible-mode-scenario"),
             ("api/v1/green-mark/summary?unexpected=1", "unexpected-parameter"),
+            ("api/v1/green-mark/summary?indicator=iaq&indicator=eui&probe=unconnected", "duplicate-parameter"),
+            ("api/v1/green-mark/summary?indicator=bogus&probe=unconnected", "invalid-green-mark-parameter"),
             ("api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&at=999999999999999", "invalid-at-clock"),
         ]:
             try:
@@ -432,6 +434,7 @@ with sync_playwright() as p:
         alert = lpage.locator('.reg-outage[role="alert"]')
         expect(alert).to_be_visible()
         expect(alert).to_contain_text("Register unavailable")
+        assert lpage.locator("main h1").count() == 1, "Service Register outage missing <h1> landmark"
         lpage.unroute("**/api/v1/services.geojson")
         alert.get_by_role("button", name="Retry").click()
         expect(lpage.locator(".register-head")).to_contain_text("Local API · study model")
@@ -503,6 +506,31 @@ with sync_playwright() as p:
         expect(lpage.locator('[role="alert"]')).to_be_visible()
         expect(lpage.get_by_role("button", name="Export investigation JSON")).to_be_disabled()
         lpage.unroute("**/api/v1/investigation/maintenance")
+
+        # Malformed/certification-claiming 200 JSON on Green Mark loopback fails closed and recovers via Retry
+        lpage.route(
+            "**/api/v1/green-mark/summary*",
+            lambda r: r.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "provenance": "study-readiness-gate",
+                    "certificationClaim": True,
+                    "qualifiedForVerification": True,
+                    "badgeText": "FAKE CERTIFIED",
+                }),
+            ),
+        )
+        lpage.goto(base_url + "#green/eui/incompatible-boundary", wait_until="load")
+        gm_alert = lpage.locator('.gm-outage[role="alert"]')
+        expect(gm_alert).to_be_visible()
+        expect(lpage.locator("body")).not_to_contain_text("FAKE CERTIFIED")
+        expect(lpage.get_by_role("button", name="Export readiness JSON")).to_be_disabled()
+        lpage.unroute("**/api/v1/green-mark/summary*")
+        gm_alert.get_by_role("button", name="Retry").click()
+        expect(lpage.locator(".gm-drill")).to_contain_text("Energy use intensity")
+        expect(lpage.locator(".gm-drill")).to_contain_text("Local loopback API")
+        expect(lpage.get_by_role("button", name="Export readiness JSON")).to_be_enabled()
 
         # 7b. GTFS worker resilience under loopback CSP (0-byte, corrupt ZIP, valid ZIP + Remove file)
         lerrors = []
@@ -644,6 +672,44 @@ with sync_playwright() as p:
     assert prevented is True, "webglcontextlost must call preventDefault()"
     expect(qpage.locator('.viewer .fallback[role="status"]')).to_be_visible()
     assert qpage.locator(".viewer canvas").get_attribute("tabindex") == "-1"
+
+    # 8e. Simulation navbar reset after replaceState (stale-hash bailout regression)
+    qpage.goto(uri + "#simulation", wait_until="load")
+    qpage.get_by_role("combobox", name="Scenario", exact=True).select_option("fan")
+    qpage.locator('[data-sim-zone="NW"]').click()
+    assert qpage.url.endswith("#simulation/fan/NW/660/temp"), qpage.url
+    qpage.locator('header nav a[href="#simulation"]').click()
+    expect(qpage.get_by_role("combobox", name="Scenario", exact=True)).to_have_value("reference")
+    expect(qpage.locator(".lab-trend h2")).to_contain_text("SE trend")
+
+    # 8f. Service Register unknown device keeps <h1> landmark + VAV-SE conflict probe hint link
+    qpage.goto(uri + "#review/assets/UNKNOWN", wait_until="load")
+    assert qpage.locator("main h1").count() == 1, "Unknown device view missing <h1> landmark"
+    expect(qpage.locator("main h1")).to_contain_text("Unknown device")
+    qpage.goto(uri + "#review/assets/L08-AHU", wait_until="load")
+    qpage.get_by_label("Test revision-conflict probe (VAV-SE)").check()
+    expect(qpage.locator('.ifc-card a[href="#review/assets/VAV-SE/SE/cooling"]')).to_be_visible()
+
+    # 8g. Cost Planner cross-tab storage change & corrupt storage in-place recovery
+    qpage.goto(uri + "#cost", wait_until="load")
+    qpage.evaluate("""() => {
+      localStorage.setItem('newport.draft.v1', JSON.stringify([{
+        id: 'ext-1',
+        asset: 'L08-AHU',
+        kind: 'OPEX',
+        year: new Date().getFullYear(),
+        cents: 5500,
+        description: 'External tab update'
+      }]));
+    }""")
+    qpage.get_by_label("Description").fill("Local edit")
+    qpage.get_by_label("Amount (SGD)").fill("100")
+    qpage.get_by_role("button", name="Save cost").click()
+    expect(qpage.locator('#cost-form-error[role="alert"]')).to_contain_text("Storage changed")
+    qpage.get_by_role("button", name="Reload saved drafts").click()
+    expect(qpage.locator(".ledger")).to_contain_text("External tab update")
+    qpage.evaluate("localStorage.removeItem('newport.draft.v1')")
+
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()
 

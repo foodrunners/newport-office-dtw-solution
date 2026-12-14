@@ -344,3 +344,91 @@ test("defaultPeerPoint avoids self-comparison and resolveInvestigationSelection 
     minute: 660,
   });
 });
+
+test("isValidGreenMarkEvaluation fails closed on malformed, mismatched or certification-claiming loopback payloads", async () => {
+  const {
+    evaluateGreenMarkEvidence,
+    greenMarkIndicators,
+    greenMarkProbes,
+    isValidGreenMarkEvaluation,
+  } = await import("../02_build/output/green-mark.ts");
+
+  for (const ind of greenMarkIndicators) {
+    for (const probe of greenMarkProbes) {
+      const ev = evaluateGreenMarkEvidence(ind.id, probe.id);
+      assert.equal(
+        isValidGreenMarkEvaluation(ev, { indicatorId: ind.id, probeId: probe.id }),
+        true,
+        `${ind.id}/${probe.id} should pass validation`,
+      );
+    }
+  }
+
+  const iaq = evaluateGreenMarkEvidence("iaq", "unconnected");
+  const rehearsal = evaluateGreenMarkEvidence("eui", "synthetic-rehearsal");
+
+  for (const bad of [null, undefined, "ok", 42, [], {}]) {
+    assert.equal(isValidGreenMarkEvaluation(bad), false);
+  }
+  assert.equal(isValidGreenMarkEvaluation(iaq, { indicatorId: "eui", probeId: "unconnected" }), false);
+  assert.equal(isValidGreenMarkEvaluation(iaq, { indicatorId: "iaq", probeId: "simulated-only" }), false);
+  assert.equal(isValidGreenMarkEvaluation({ ...rehearsal, certificationClaim: true }), false);
+  assert.equal(isValidGreenMarkEvaluation({ ...rehearsal, qualifiedForVerification: true }), false);
+  assert.equal(isValidGreenMarkEvaluation({ ...rehearsal, provenance: "certified-report" }), false);
+  assert.equal(
+    isValidGreenMarkEvaluation({
+      ...rehearsal,
+      scopedCoverage: { ...rehearsal.scopedCoverage, wholeBuildingValid: true },
+    }),
+    false,
+  );
+  assert.equal(isValidGreenMarkEvaluation({ ...iaq, metricChecks: [] }), false);
+  assert.equal(isValidGreenMarkEvaluation({ ...iaq, rejectionReasons: [] }), false);
+  assert.equal(
+    isValidGreenMarkEvaluation({
+      ...iaq,
+      metricChecks: [{ ...iaq.metricChecks[0], status: "verified-live" }],
+    }),
+    false,
+  );
+});
+
+test("resolveSimulationSelection, clampPlanYear and assetLevelFor normalize deep-link and planner inputs safely", async () => {
+  const { resolveSimulationSelection } = await import("../02_build/output/trends.ts");
+  const { assetLevelFor, clampPlanYear } = await import("../02_build/output/cost.ts");
+
+  assert.deepEqual(resolveSimulationSelection([]), {
+    scenario: "reference",
+    zoneId: "SE",
+    minute: 660,
+    metric: "temp",
+  });
+  assert.deepEqual(resolveSimulationSelection(["fan", "NW", "750", "flow"]), {
+    scenario: "fan",
+    zoneId: "NW",
+    minute: 750,
+    metric: "flow",
+  });
+  assert.deepEqual(resolveSimulationSelection(["invalid", "unknown", "663", "bogus"]), {
+    scenario: "reference",
+    zoneId: "SE",
+    minute: 660,
+    metric: "temp",
+  });
+  assert.deepEqual(resolveSimulationSelection(["outage", "SW", "1320", "cooling"]), {
+    scenario: "outage",
+    zoneId: "SW",
+    minute: 1320,
+    metric: "cooling",
+  });
+
+  assert.equal(clampPlanYear(1995), 2000);
+  assert.equal(clampPlanYear(2026), 2026);
+  assert.equal(clampPlanYear(2150), 2100);
+  assert.equal(clampPlanYear(Number.NaN), 2026);
+
+  assert.equal(assetLevelFor("L08-AHU"), 8);
+  assert.equal(assetLevelFor("L08-AHU-N"), 8);
+  assert.equal(assetLevelFor("L09-IAQ"), 9);
+  assert.equal(assetLevelFor("L99-FAKE"), null);
+});

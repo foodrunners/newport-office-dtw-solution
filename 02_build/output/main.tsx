@@ -58,6 +58,7 @@ function App() {
   // Keep the Building cursor in memory when drilling into a detail page.
   const [study, setStudy] = useState<Study>({ scenario: "reference", minute: 660 });
   const [hash, setHash] = useState(location.hash);
+  const [navSeq, setNavSeq] = useState(0);
   const prevHash = useRef(location.hash);
   useEffect(() => {
     const sync = (event: HashChangeEvent) => {
@@ -73,6 +74,7 @@ function App() {
       const to = location.hash.split("/");
       prevHash.current = location.hash;
       setHash(location.hash);
+      setNavSeq((n) => n + 1);
       if ((from[0] === "" || from[0] === "#building") && to[0] === "#building") return;
       // Keep the direction controls in view when the map is stacked above them.
       if (from[0] === "#site" && to[0] === "#site" && from[1] && from[1] === to[1]) return;
@@ -131,7 +133,7 @@ function App() {
         {section === "review" ? (
           <Review tab={sub} selected={item} zone={device} layer={mode} />
         ) : section === "simulation" ? (
-          <Playback key={hash} initial={[sub, item, device, mode]} />
+          <Playback initial={[sub, item, device, mode]} navSeq={navSeq} />
         ) : section==='systems'?(
           <Systems layerId={sub} zoneId={item} deviceId={device} cutaway={mode==='3d'}/>
         ):section === "site" ? (

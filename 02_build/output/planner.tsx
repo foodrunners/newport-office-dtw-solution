@@ -1,7 +1,16 @@
 import { useState, type FormEvent } from "react";
-import { Download, Plus, Trash2 } from "lucide-react";
+import { Download, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { assets } from "./assets";
-import { buildCostExport, type Line, parseAmount, totals, validateCostExport, validated } from "./cost";
+import {
+  assetLevelFor,
+  buildCostExport,
+  clampPlanYear,
+  type Line,
+  parseAmount,
+  totals,
+  validateCostExport,
+  validated,
+} from "./cost";
 
 const key = "newport.draft.v1";
 const money = (cents: number) =>
@@ -14,39 +23,55 @@ function load() {
     return { raw: null, rows: [] as Line[], blocked: true };
   }
 }
-function download(rows: Line[]) {
-  const pack = buildCostExport(rows);
-  if (!validateCostExport(pack).valid) return;
-  const a = document.createElement("a");
-  a.download = "newport-draft.json";
-  a.href = URL.createObjectURL(
-    new Blob([JSON.stringify(pack, null, 2)], {
-      type: "application/json",
-    }),
-  );
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+function download(rows: Line[]): boolean {
+  try {
+    const pack = buildCostExport(rows);
+    if (!validateCostExport(pack).valid) return false;
+    const a = document.createElement("a");
+    a.download = "newport-draft.json";
+    a.href = URL.createObjectURL(
+      new Blob([JSON.stringify(pack, null, 2)], {
+        type: "application/json",
+      }),
+    );
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    return true;
+  } catch {
+    return false;
+  }
 }
 export function Planner({ asset }: { asset?: string }) {
   const [data, setData] = useState(load);
   const [error, setError] = useState("");
+  const [staleStorage, setStaleStorage] = useState(false);
   const [invalid, setInvalid] = useState<{ description?: boolean; value?: boolean }>({});
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(() => clampPlanYear(new Date().getFullYear()));
   const [removing, setRemoving] = useState("");
+  function reloadDrafts() {
+    setData(load());
+    setError("");
+    setStaleStorage(false);
+    setInvalid({});
+    setRemoving("");
+  }
   function save(rows: Line[]) {
     try {
       if (data.blocked || data.raw !== localStorage.getItem(key)) {
-        setError("Storage changed. Reload before making another change.");
+        setStaleStorage(true);
+        setError("Storage changed. Reload saved drafts before making another change.");
         return false;
       }
       const raw = JSON.stringify(validated(rows));
       localStorage.setItem(key, raw);
       setData({ rows, raw, blocked: false });
       setError("");
+      setStaleStorage(false);
       setInvalid({});
       setRemoving("");
       return true;
     } catch {
+      setStaleStorage(false);
       setError("Not saved. Check browser storage or the size of your plan.");
       return false;
     }
@@ -85,7 +110,11 @@ export function Planner({ asset }: { asset?: string }) {
             type="button"
             className="secondary"
             disabled={!data.rows.length}
-            onClick={() => download(data.rows)}
+            onClick={() => {
+              if (!download(data.rows)) {
+                setError("Export failed validation. Reload saved drafts and retry.");
+              }
+            }}
           >
             <Download size={16} /> Export all years
           </button>
@@ -96,8 +125,13 @@ export function Planner({ asset }: { asset?: string }) {
         </p>
         {data.blocked ? (
           <div className="alert" role="alert">
-            The saved plan could not be read. Storage may be blocked or the records invalid. No data was
-            overwritten.
+            <span>
+              The saved plan could not be read. Storage may be blocked or the records invalid. No
+              data was overwritten.
+            </span>
+            <button type="button" className="secondary" onClick={reloadDrafts}>
+              <RefreshCw size={14} /> Reload saved drafts
+            </button>
           </div>
         ) : (
           <>
@@ -173,9 +207,14 @@ export function Planner({ asset }: { asset?: string }) {
               </button>
             </form>
             {error && (
-              <p id="cost-form-error" role="alert" className="alert">
-                {error}
-              </p>
+              <div id="cost-form-error" role="alert" className="alert">
+                <span>{error}</span>
+                {staleStorage && (
+                  <button type="button" className="secondary" onClick={reloadDrafts}>
+                    <RefreshCw size={14} /> Reload saved drafts
+                  </button>
+                )}
+              </div>
             )}
             <section className="box ledger">
               <h2>Draft estimates · {year}</h2>
@@ -185,7 +224,10 @@ export function Planner({ asset }: { asset?: string }) {
                   <div>
                     <b>{r.description}</b>
                     <p>
-                      <a href={`#building/${r.asset.slice(2, 3)}/${r.asset}`} className="inline">
+                      <a
+                        href={`#building/${assetLevelFor(r.asset) ?? 8}/${r.asset}`}
+                        className="inline"
+                      >
                         {r.asset}
                       </a>{" "}
                       · {r.kind}

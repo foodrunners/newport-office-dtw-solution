@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Download, ExternalLink, Unplug } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ArrowUpRight, Download, ExternalLink, RefreshCw, Unplug } from "lucide-react";
 import {
   buildGreenMarkExport,
   evaluateGreenMarkEvidence,
   greenMarkIndicators,
   greenMarkProbes,
+  isValidGreenMarkEvaluation,
   resolveGreenMarkIndicator,
   resolveGreenMarkProbe,
   validateGreenMarkExport,
+  type GreenMarkEvaluation,
   type GreenMarkIndicatorId,
   type GreenMarkProbeId,
 } from "./green-mark";
+import { isLocalHistorianMode } from "./historian-client";
 import "./green.css";
 
 export const layers = [
@@ -42,15 +45,14 @@ function idForName(metric: string): GreenMarkIndicatorId {
   return greenMarkIndicators.find((i) => i.name === metric)?.id ?? "iaq";
 }
 
-function downloadReadinessPack(indicatorId: GreenMarkIndicatorId, probeId: GreenMarkProbeId) {
-  const evaluation = evaluateGreenMarkEvidence(indicatorId, probeId);
+function downloadReadinessPack(evaluation: GreenMarkEvaluation) {
   const pack = buildGreenMarkExport(evaluation, new Date().toISOString());
   if (!validateGreenMarkExport(pack).valid) return;
   const anchor = document.createElement("a");
   anchor.href = URL.createObjectURL(
     new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" }),
   );
-  anchor.download = `newport-green-mark-${indicatorId}-${probeId}.json`;
+  anchor.download = `newport-green-mark-${evaluation.indicator.id}-${evaluation.probeId}.json`;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(anchor.href), 1500);
 }
@@ -60,17 +62,80 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
     () => resolveGreenMarkIndicator(selected).id,
   );
   const [probeId, setProbeId] = useState<GreenMarkProbeId>(() => resolveGreenMarkProbe(probe));
+  const localApi = isLocalHistorianMode();
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<{
+    loading: boolean;
+    failed: boolean;
+    evaluation: GreenMarkEvaluation | null;
+    attempt: number;
+  }>(() =>
+    localApi
+      ? { loading: true, failed: false, evaluation: null, attempt: 0 }
+      : {
+          loading: false,
+          failed: false,
+          evaluation: evaluateGreenMarkEvidence(
+            resolveGreenMarkIndicator(selected).id,
+            resolveGreenMarkProbe(probe),
+          ),
+          attempt: 0,
+        },
+  );
 
   useEffect(() => {
     setIndicatorId(resolveGreenMarkIndicator(selected).id);
     setProbeId(resolveGreenMarkProbe(probe));
   }, [selected, probe]);
 
-  const evaluation = useMemo(
-    () => evaluateGreenMarkEvidence(indicatorId, probeId),
-    [indicatorId, probeId],
-  );
-  const ind = evaluation.indicator;
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+
+  useEffect(() => {
+    if (!localApi) {
+      setState({
+        loading: false,
+        failed: false,
+        evaluation: evaluateGreenMarkEvidence(indicatorId, probeId),
+        attempt,
+      });
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5000);
+    let active = true;
+    // Clear prior evaluation while loading or on API loss so stale gates never masquerade as current.
+    setState({ loading: true, failed: false, evaluation: null, attempt });
+    const params = new URLSearchParams({ indicator: indicatorId, probe: probeId });
+    fetch(`/api/v1/green-mark/summary?${params.toString()}`, {
+      signal: controller.signal,
+      redirect: "error",
+      cache: "no-store",
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`Green Mark API returned ${res.status}`);
+        return res.json();
+      })
+      .then((parsed: unknown) => {
+        if (!active) return;
+        if (!isValidGreenMarkEvaluation(parsed, { indicatorId, probeId })) {
+          throw new Error("Green Mark API payload failed contract check");
+        }
+        setState({ loading: false, failed: false, evaluation: parsed, attempt });
+      })
+      .catch(() => {
+        if (!active) return;
+        setState({ loading: false, failed: true, evaluation: null, attempt });
+      })
+      .finally(() => window.clearTimeout(timer));
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [localApi, indicatorId, probeId, attempt]);
+
+  const evaluation = state.evaluation;
+  const ind = evaluation?.indicator ?? resolveGreenMarkIndicator(indicatorId);
 
   return (
     <main className="paper">
@@ -91,25 +156,28 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
 
         <section
           className="gm-drill"
-          data-gm-status={evaluation.status}
+          data-gm-status={evaluation?.status ?? "missing-evidence"}
           aria-label="Green Mark selected indicator drill-down"
         >
           <div className="gm-drill-head">
             <div>
-              <span className="gm-badge">{evaluation.badgeText}</span>
+              {evaluation && <span className="gm-badge">{evaluation.badgeText}</span>}
               <h2>
                 {ind.name} · {ind.layer}
               </h2>
               <p className="muted">
-                Proposed owner: {ind.proposedOwner} · Study readiness gate only · No certification or
-                credit claimed
+                {localApi
+                  ? "Local loopback API (/api/v1/green-mark/summary)"
+                  : "Offline study gate (zero network calls)"}{" "}
+                · Proposed owner: {ind.proposedOwner} · No certification or credit claimed
               </p>
             </div>
             <div className="gm-drill-actions">
               <button
                 type="button"
                 className="secondary"
-                onClick={() => downloadReadinessPack(indicatorId, probeId)}
+                disabled={!evaluation || state.failed}
+                onClick={() => evaluation && downloadReadinessPack(evaluation)}
               >
                 <Download size={16} /> Export readiness JSON
               </button>
@@ -161,61 +229,84 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
             </label>
           </div>
 
-          <div className="gm-drill-grid">
-            <div className="gm-subcard">
-              <h3>Scoped coverage &amp; boundary</h3>
+          {state.failed && (
+            <div className="gm-outage" role="alert">
               <p>
-                <b>Coverage:</b> {evaluation.scopedCoverage.coverageRatio}
+                <b>Local Green Mark gate API unavailable.</b> Prior readiness outputs have been
+                cleared rather than displaying stale or unverified verdicts. Restart{" "}
+                <code>npm start</code> or open the standalone offline HTML.
               </p>
-              <p>
-                <b>Scope:</b> {evaluation.scopedCoverage.scopeLabel}
-              </p>
-              <p>
-                <b>Boundary:</b> {ind.boundary}
-              </p>
-              <p>
-                <b>Proposed sources:</b> {ind.proposedSources.join("; ")}
-              </p>
+              <button type="button" className="secondary" onClick={retry}>
+                <RefreshCw size={14} /> Retry
+              </button>
             </div>
-            <div className="gm-subcard">
-              <h3>Rejection / withholding reasons</h3>
-              <ul>
-                {evaluation.rejectionReasons.map((reason) => (
-                  <li key={reason}>{reason}</li>
-                ))}
-              </ul>
-              <p className="muted">
-                <b>Next step:</b> {evaluation.nextAction}
-              </p>
-            </div>
-          </div>
+          )}
 
-          <table className="gm-table" aria-label={`Required metrics for ${ind.name}`}>
-            <thead>
-              <tr>
-                <th scope="col">Required metric</th>
-                <th scope="col">Expected unit</th>
-                <th scope="col">Test case observation</th>
-                <th scope="col">Gate status (text)</th>
-                <th scope="col">Detail</th>
-              </tr>
-            </thead>
-            <tbody>
-              {evaluation.metricChecks.map((check) => (
-                <tr key={check.key}>
-                  <th scope="row">{check.label}</th>
-                  <td data-label="Expected unit">
-                    <code>{check.expectedUnit}</code>
-                  </td>
-                  <td data-label="Observation">{check.observed}</td>
-                  <td data-label="Status">
-                    <b>{check.statusText}</b>
-                  </td>
-                  <td data-label="Detail">{check.detail}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {state.loading && !evaluation && (
+            <p className="muted" aria-live="polite">
+              Checking local Green Mark readiness gate…
+            </p>
+          )}
+
+          {evaluation && (
+            <>
+              <div className="gm-drill-grid">
+                <div className="gm-subcard">
+                  <h3>Scoped coverage &amp; boundary</h3>
+                  <p>
+                    <b>Coverage:</b> {evaluation.scopedCoverage.coverageRatio}
+                  </p>
+                  <p>
+                    <b>Scope:</b> {evaluation.scopedCoverage.scopeLabel}
+                  </p>
+                  <p>
+                    <b>Boundary:</b> {ind.boundary}
+                  </p>
+                  <p>
+                    <b>Proposed sources:</b> {ind.proposedSources.join("; ")}
+                  </p>
+                </div>
+                <div className="gm-subcard">
+                  <h3>Rejection / withholding reasons</h3>
+                  <ul>
+                    {evaluation.rejectionReasons.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                  </ul>
+                  <p className="muted">
+                    <b>Next step:</b> {evaluation.nextAction}
+                  </p>
+                </div>
+              </div>
+
+              <table className="gm-table" aria-label={`Required metrics for ${ind.name}`}>
+                <thead>
+                  <tr>
+                    <th scope="col">Required metric</th>
+                    <th scope="col">Expected unit</th>
+                    <th scope="col">Test case observation</th>
+                    <th scope="col">Gate status (text)</th>
+                    <th scope="col">Detail</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {evaluation.metricChecks.map((check) => (
+                    <tr key={check.key}>
+                      <th scope="row">{check.label}</th>
+                      <td data-label="Expected unit">
+                        <code>{check.expectedUnit}</code>
+                      </td>
+                      <td data-label="Observation">{check.observed}</td>
+                      <td data-label="Status">
+                        <b>{check.statusText}</b>
+                      </td>
+                      <td data-label="Detail">{check.detail}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
 
           <div className="gm-links">
             <a

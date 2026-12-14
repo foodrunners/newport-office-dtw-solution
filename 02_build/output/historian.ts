@@ -1,6 +1,8 @@
 import {
   classifyObservation,
+  isCanonicalUtcMs,
   isPointMapping,
+  MAX_CANONICAL_UTC_MS,
   type Arrival,
   type ClassifiedArrival,
   type PointMapping,
@@ -15,16 +17,7 @@ export const HISTORIAN_CATALOG_SCHEMA = "newport.historian-catalog.v1";
 export const DATASET_REVISION = "synthetic-l08-2026-12-r1";
 export const MAPPING_REVISION = "map-2026-12-r1";
 export const SYNTHETIC_SOURCE = "fixture-ibms-l08";
-export const MAX_CANONICAL_UTC_MS = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
-
-export function isCanonicalUtcMs(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isSafeInteger(value) &&
-    value >= 0 &&
-    value <= MAX_CANONICAL_UTC_MS
-  );
-}
+export { isCanonicalUtcMs, MAX_CANONICAL_UTC_MS };
 
 const scheduleRows = pointList();
 const scheduleIndex = new Map<string, SchedulePoint>(

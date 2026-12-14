@@ -19,15 +19,28 @@ const invalid = { state: "invalid", value: null } as const;
 const missing = { state: "missing", value: null } as const;
 const restricted = { state: "restricted", value: null } as const;
 
+export const MAX_CANONICAL_UTC_MS = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
+
+export function isCanonicalUtcMs(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= MAX_CANONICAL_UTC_MS
+  );
+}
+
+const CANONICAL_UTC_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
 export function isFixtureSource(source: unknown): source is string {
   return typeof source === "string" && /^fixture-[a-z0-9-]+$/.test(source);
 }
 
-// Round trip to reject silent calendar rollovers and non-UTC timestamp variants.
+// Round trip to reject silent calendar rollovers, negative/extended years and non-UTC variants.
 export function parseCanonicalUtc(observedAt: unknown): number | undefined {
-  if (typeof observedAt !== "string") return undefined;
+  if (typeof observedAt !== "string" || !CANONICAL_UTC_PATTERN.test(observedAt)) return undefined;
   const time = Date.parse(observedAt);
-  if (!Number.isFinite(time) || new Date(time).toISOString() !== observedAt) return undefined;
+  if (!isCanonicalUtcMs(time) || new Date(time).toISOString() !== observedAt) return undefined;
   return time;
 }
 
@@ -118,8 +131,8 @@ export function classifyObservation(
   receivedAt: number,
   now: number,
 ): ClassifiedArrival {
-  if (!Number.isSafeInteger(receivedAt) || !Number.isSafeInteger(now) || receivedAt > now) {
-    return { kind: "quarantined", receivedAt: Number.isSafeInteger(receivedAt) ? receivedAt : 0, reason: "clock-reversal" };
+  if (!isCanonicalUtcMs(receivedAt) || !isCanonicalUtcMs(now) || receivedAt > now) {
+    return { kind: "quarantined", receivedAt: isCanonicalUtcMs(receivedAt) ? receivedAt : 0, reason: "clock-reversal" };
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { kind: "quarantined", receivedAt, reason: "malformed-envelope" };
@@ -245,7 +258,7 @@ export type Arrival = Readonly<{ raw: unknown; receivedAt: number }>;
 // Replay one fixed mapping from scratch, not a persistent latest-value cache.
 export function replayFixture(batch: readonly Arrival[], binding: unknown, now: number) {
   if (!isBinding(binding)) return restricted;
-  if (!Array.isArray(batch) || !Number.isSafeInteger(now)) return invalid;
+  if (!Array.isArray(batch) || !isCanonicalUtcMs(now)) return invalid;
   let latest: ReturnType<typeof sample>;
   let conflict = false;
   for (const arrival of batch) {

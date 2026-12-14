@@ -1,4 +1,4 @@
-import { schedule, type Frame, type Room } from "./simulation.ts";
+import { cases, end, rooms, schedule, start, step, type Frame, type Room, type Scenario } from "./simulation.ts";
 
 export const trends = {
   temp: { label: "Room temperature", id: (r: Room) => `${r.sensor}.TEMP` },
@@ -37,4 +37,27 @@ export function trendLine(
     pen = "L";
   }
   return path;
+}
+
+export function resolveSimulationSelection(initial: readonly (string | undefined)[]): Readonly<{
+  scenario: Scenario;
+  zoneId: Room["id"];
+  minute: number;
+  metric: Metric;
+}> {
+  const [name, rawZone, rawTime, rawField] = initial;
+  const scenario: Scenario =
+    name && Object.hasOwn(cases, name) ? (name as Scenario) : "reference";
+  const room = rooms.find((r) => r.id === rawZone) ?? rooms[3];
+  const parsedTime = typeof rawTime === "string" && /^\d+$/.test(rawTime) ? Number(rawTime) : Number.NaN;
+  const minute =
+    Number.isInteger(parsedTime) &&
+    parsedTime >= start &&
+    parsedTime <= end &&
+    (parsedTime - start) % step === 0
+      ? parsedTime
+      : 660;
+  const metric: Metric =
+    rawField && Object.hasOwn(trends, rawField) ? (rawField as Metric) : "temp";
+  return { scenario, zoneId: room.id, minute, metric };
 }

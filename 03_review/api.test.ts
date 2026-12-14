@@ -331,3 +331,60 @@ test("loopback enforces canonical UTC clock bounds, structured JSON 404 on /api/
   assert.match(docCsp, /base-uri 'none'/);
   assert.match(docCsp, /object-src 'none'/);
 });
+
+test("loopback blocks protocol-relative request targets and serves validated parameterized Green Mark evaluations", async (t) => {
+  const { evaluateGreenMarkEvidence } = await import("../02_build/output/green-mark.ts");
+  const { server, url } = await start("<head></head><body>test</body>");
+  t.after(() => {
+    server.close();
+  });
+  const parsedUrl = new URL(url);
+
+  // Protocol-relative and backslash host-confusion paths must fail closed with 400 (never serve 200)
+  for (const rawPath of ["//evil.example/", "//evil.example/api/v1/services.geojson", "/\\evil.example/"]) {
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      request(
+        {
+          host: "127.0.0.1",
+          port: Number(parsedUrl.port),
+          path: rawPath,
+          method: "GET",
+          headers: { Host: parsedUrl.host },
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        },
+      )
+        .on("error", reject)
+        .end();
+    });
+    assert.equal(status, 400, `Expected 400 for raw path ${rawPath}, got ${status}`);
+  }
+
+  // Parameterized Green Mark readiness evaluation agrees with offline evaluator
+  const evalRes = await fetch(
+    `${url}api/v1/green-mark/summary?indicator=eui&probe=incompatible-boundary`,
+  );
+  assert.equal(evalRes.status, 200);
+  assert.equal(evalRes.headers.get("cache-control"), "no-store");
+  assert.deepEqual(
+    await evalRes.json(),
+    evaluateGreenMarkEvidence("eui", "incompatible-boundary"),
+  );
+
+  // HPP duplicate, unexpected and invalid indicator/probe values fail closed with 400
+  const dupGm = await fetch(
+    `${url}api/v1/green-mark/summary?indicator=iaq&indicator=eui&probe=unconnected`,
+  );
+  assert.equal(dupGm.status, 400);
+  assert.deepEqual(await dupGm.json(), { error: "duplicate-parameter" });
+
+  const badInd = await fetch(`${url}api/v1/green-mark/summary?indicator=unknown&probe=unconnected`);
+  assert.equal(badInd.status, 400);
+  assert.deepEqual(await badInd.json(), { error: "invalid-green-mark-parameter" });
+
+  const badProbe = await fetch(`${url}api/v1/green-mark/summary?indicator=iaq&probe=fake-probe`);
+  assert.equal(badProbe.status, 400);
+  assert.deepEqual(await badProbe.json(), { error: "invalid-green-mark-parameter" });
+});

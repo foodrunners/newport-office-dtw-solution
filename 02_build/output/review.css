@@ -382,6 +382,11 @@
   gap: 4px;
   max-width: 68ch;
 }
+.reg-outage h1 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.3;
+}
 .trv-verdict {
   display: grid;
   gap: 12px;

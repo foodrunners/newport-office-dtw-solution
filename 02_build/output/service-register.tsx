@@ -73,7 +73,7 @@ export function Register({ selected, zone, layer }: Selection) {
     return (
       <div className="reg-outage" role="alert">
         <div>
-          <b>Register unavailable.</b>
+          <h1>Register unavailable</h1>
           <p>
             The local service register API (<code>/api/v1/services.geojson</code>) did not return
             the matching model revision. No stale fallback has been shown. Check the local server
@@ -86,7 +86,14 @@ export function Register({ selected, zone, layer }: Selection) {
       </div>
     );
   }
-  if (!model || !geometry) return <p>Checking the local service register…</p>;
+  if (!model || !geometry) {
+    return (
+      <section className="device-record">
+        <h1>Level 8 service register</h1>
+        <p>Checking the local service register…</p>
+      </section>
+    );
+  }
 
   const matches = searchRegister(model.features, query);
   const current = model.features.find((f) => f.id === (selected || "L08-AHU"));
@@ -301,6 +308,14 @@ export function Register({ selected, zone, layer }: Selection) {
                   </label>
                 </div>
                 <p className="muted">{ifc.note}</p>
+                {conflictProbe && current.id !== "VAV-SE" && (
+                  <p className="muted">
+                    The synthetic revision-conflict probe targets <code>VAV-SE</code>.{" "}
+                    <a className="inline" href="#review/assets/VAV-SE/SE/cooling">
+                      Jump to VAV-SE to inspect withheld conflict →
+                    </a>
+                  </p>
+                )}
                 {ifc.status === "mapped" && (
                   <dl className="ifc-meta">
                     <div>
@@ -339,7 +354,16 @@ export function Register({ selected, zone, layer }: Selection) {
             )}
           </section>
         ) : (
-          <p>Unknown device. Select one from the register.</p>
+          <section className="device-record">
+            <h1>Unknown device</h1>
+            <p>
+              No device matches “{selected}” in the Level 8 service register. Select one from the
+              index or return to the default equipment record.
+            </p>
+            <a className="inline" href="#review/assets/L08-AHU">
+              Inspect L08-AHU →
+            </a>
+          </section>
         )}
       </div>
       <p className="muted">

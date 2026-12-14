@@ -1,5 +1,15 @@
 pass
-# Review · Queue 6 backend/frontend resilience, Back/Forward history, 3D WebGL keyboard/context-loss & WCAG 1.4.11 focus contrast
+# Review · Queue 6 Green Mark loopback parity, request-target & UTC bounds, Simulation reset, Register landmarks & Planner recovery
+
+- `npm run check` (76 files linted with 0 warnings, strict TypeScript, 96/96 Node tests, `dist/index.html` SHA-256 `41d40c03724b25bcb9edb1187ec38c87d87f62e5005817d1f8935e2b2022c37e`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - Loopback rejects protocol-relative and backslash host-confusion paths (`//evil.example/`, `/\evil.example/`) with HTTP 400 and rejects duplicate/unexpected/invalid `/api/v1/green-mark/summary` query parameters (`400 duplicate-parameter`, `invalid-green-mark-parameter`).
+  - Green Mark `#green/<indicator>/<probe>` queries loopback `/api/v1/green-mark/summary?indicator=...&probe=...`, rejects malformed or certification-claiming 200 JSON payloads (`FAKE CERTIFIED` never shown), disables `Export readiness JSON`, renders `.gm-outage[role="alert"]`, and recovers cleanly via `Retry` (while offline `file://` stays zero-network).
+  - Clicking top-nav `#simulation` after interactive `replaceState` (`#simulation/fan/NW/660/temp`) cleanly resets controls and trend plot to `reference / SE` without remounting or stale-hash bailout.
+  - Service Register outage, loading and unknown-device views (`#review/assets/UNKNOWN`) each preserve exactly one `<main> <h1>` landmark, and enabling the IFC conflict probe on a non-`VAV-SE` device surfaces a direct `#review/assets/VAV-SE/SE/cooling` jump link.
+  - Cost Planner cross-tab `localStorage` mutation raises `#cost-form-error[role="alert"]` without overwriting external edits and recovers in-place via `Reload saved drafts`.
+
+## Queue 6 backend/frontend resilience, Back/Forward history, 3D WebGL keyboard/context-loss & WCAG 1.4.11 focus contrast
 
 - `npm run check` (76 files linted with 0 warnings, strict TypeScript, 92/92 Node tests, `dist/index.html` SHA-256 `57a8de57027f741edd466165458e02a38a9c6bb3a79947f9c0898e05b6382203`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):

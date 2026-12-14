@@ -766,6 +766,7 @@ h3 + .pick {
 .alert {
   margin: 20px 0;
   gap: 10px;
+  flex-wrap: wrap;
   line-height: 1.45;
   background: #fbf2e2;
   color: #76511d;

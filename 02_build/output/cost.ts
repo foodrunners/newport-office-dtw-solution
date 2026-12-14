@@ -52,6 +52,16 @@ export type CostExport = Readonly<{
   rows: Line[];
 }>;
 
+export function clampPlanYear(year: number): number {
+  if (!Number.isFinite(year)) return 2026;
+  return Math.min(2100, Math.max(2000, Math.trunc(year)));
+}
+
+export function assetLevelFor(assetId: string): number | null {
+  const found = assets.find((a) => a.id === assetId);
+  return found ? found.level : null;
+}
+
 export function buildCostExport(rows: Line[]): CostExport {
   return {
     currency: "SGD",

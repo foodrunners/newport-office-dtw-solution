@@ -696,6 +696,120 @@ export function buildGreenMarkExport(
   };
 }
 
+const VALID_GREEN_MARK_STATUSES = new Set<GreenMarkEvidenceStatus>([
+  "missing-evidence",
+  "rejected-partial",
+  "rejected-incompatible",
+  "rejected-missing",
+  "rehearsal-schema-pass",
+]);
+const VALID_METRIC_CHECK_STATUSES = new Set<MetricCheckResult["status"]>([
+  "schema-ok",
+  "missing",
+  "rejected",
+]);
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+export function isValidGreenMarkEvaluation(
+  value: unknown,
+  expected?: { indicatorId?: GreenMarkIndicatorId; probeId?: GreenMarkProbeId },
+): value is GreenMarkEvaluation {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const ev = value as Record<string, unknown>;
+  if (
+    ev.provenance !== "study-readiness-gate" ||
+    ev.qualifiedForVerification !== false ||
+    ev.certificationClaim !== false ||
+    typeof ev.schemaValid !== "boolean" ||
+    !VALID_GREEN_MARK_STATUSES.has(ev.status as GreenMarkEvidenceStatus) ||
+    !probeById.has(ev.probeId as GreenMarkProbeId) ||
+    !isNonEmptyString(ev.probeLabel) ||
+    !isNonEmptyString(ev.badgeText) ||
+    !isNonEmptyString(ev.nextAction)
+  ) {
+    return false;
+  }
+  if (expected?.probeId && ev.probeId !== expected.probeId) return false;
+
+  const ind = ev.indicator as Record<string, unknown> | undefined;
+  if (
+    !ind ||
+    typeof ind !== "object" ||
+    Array.isArray(ind) ||
+    !indicatorById.has(ind.id as GreenMarkIndicatorId) ||
+    (ind.layer !== "Operational" && ind.layer !== "Managerial") ||
+    !isNonEmptyString(ind.name) ||
+    !isNonEmptyString(ind.proposedOwner) ||
+    !isNonEmptyString(ind.boundary) ||
+    !isNonEmptyString(ind.withholdRule) ||
+    !Array.isArray(ind.proposedSources) ||
+    ind.proposedSources.length === 0 ||
+    !ind.proposedSources.every(isNonEmptyString) ||
+    !Array.isArray(ind.requiredMetrics) ||
+    ind.requiredMetrics.length === 0
+  ) {
+    return false;
+  }
+  if (expected?.indicatorId && ind.id !== expected.indicatorId) return false;
+
+  const route = ind.primaryRoute as Record<string, unknown> | undefined;
+  if (
+    !route ||
+    typeof route !== "object" ||
+    Array.isArray(route) ||
+    !isNonEmptyString(route.layer) ||
+    !isNonEmptyString(route.zone) ||
+    !isNonEmptyString(route.deviceId)
+  ) {
+    return false;
+  }
+
+  const coverage = ev.scopedCoverage as Record<string, unknown> | undefined;
+  if (
+    !coverage ||
+    typeof coverage !== "object" ||
+    Array.isArray(coverage) ||
+    coverage.wholeBuildingValid !== false ||
+    !isNonEmptyString(coverage.scopeLabel) ||
+    !isNonEmptyString(coverage.coverageRatio) ||
+    !Array.isArray(coverage.coveredMetrics) ||
+    !coverage.coveredMetrics.every(isNonEmptyString) ||
+    !Array.isArray(coverage.missingMetrics) ||
+    !coverage.missingMetrics.every(isNonEmptyString)
+  ) {
+    return false;
+  }
+
+  if (
+    !Array.isArray(ev.rejectionReasons) ||
+    ev.rejectionReasons.length === 0 ||
+    !ev.rejectionReasons.every(isNonEmptyString)
+  ) {
+    return false;
+  }
+
+  if (!Array.isArray(ev.metricChecks) || ev.metricChecks.length === 0) return false;
+  for (const item of ev.metricChecks) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+    const c = item as Record<string, unknown>;
+    if (
+      !isNonEmptyString(c.key) ||
+      !isNonEmptyString(c.label) ||
+      !isNonEmptyString(c.expectedUnit) ||
+      !isNonEmptyString(c.observed) ||
+      !VALID_METRIC_CHECK_STATUSES.has(c.status as MetricCheckResult["status"]) ||
+      !isNonEmptyString(c.statusText) ||
+      !isNonEmptyString(c.detail)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function validateGreenMarkExport(pack: GreenMarkReadinessExport): {
   valid: boolean;
   errors: string[];

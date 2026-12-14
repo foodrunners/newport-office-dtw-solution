@@ -162,3 +162,24 @@ test("reject invalid UTC times, clock reversal and unsafe time policies", () => 
     });
   }
 });
+
+test("parseCanonicalUtc and observation validator enforce 4-digit canonical UTC bounds (1970..9999)", async () => {
+  const { parseCanonicalUtc } = await import("../02_build/output/observation.ts");
+  const invalid = { state: "invalid", value: null };
+  for (const badIso of [
+    "+033658-09-27T01:46:39.999Z",
+    "-000001-01-01T00:00:00.000Z",
+    "1969-12-31T23:59:59.999Z",
+    "10000-01-01T00:00:00.000Z",
+  ]) {
+    assert.equal(parseCanonicalUtc(badIso), undefined, `Expected rejection for ${badIso}`);
+  }
+  assert.equal(parseCanonicalUtc("1970-01-01T00:00:00.000Z"), 0);
+  assert.equal(parseCanonicalUtc("9999-12-31T23:59:59.999Z"), Date.UTC(9999, 11, 31, 23, 59, 59, 999));
+
+  // Negative or > year-9999 receipt/evaluation clocks fail closed without throwing
+  assert.deepEqual(checkFixture(row, binding, -1, received), invalid);
+  assert.deepEqual(checkFixture(row, binding, received, -1), invalid);
+  assert.deepEqual(checkFixture(row, binding, received, 999_999_999_999_999), invalid);
+  assert.deepEqual(replayFixture([{ raw: row, receivedAt: received }], binding, 9_000_000_000_000_000), invalid);
+});

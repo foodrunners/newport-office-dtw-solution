@@ -10,7 +10,14 @@ import {
 } from "./historian.ts";
 import { openHistorianStore, type OpenStoreOptions } from "./historian-store.ts";
 import { validateRegisterGeometry } from "./geometry-validation.ts";
-import { greenMarkSummary } from "./green-mark.ts";
+import {
+  evaluateGreenMarkEvidence,
+  greenMarkIndicators,
+  greenMarkProbes,
+  greenMarkSummary,
+  type GreenMarkIndicatorId,
+  type GreenMarkProbeId,
+} from "./green-mark.ts";
 import { ifcCrosswalkSummary } from "./ifc-crosswalk.ts";
 import { maintenanceSummary } from "./investigation.ts";
 import { parseCanonicalUtc } from "./observation.ts";
@@ -28,6 +35,8 @@ import {
 const validChangiModes = new Set<TransportMode>(["rail", "road"]);
 const changiScenarioById = new Map(changiScenarios.map((s) => [s.id, s]));
 const validChangiTerminals = new Set<ChangiTerminal>(CHANGI_TERMINALS.map((t) => t.id));
+const validGreenMarkIndicators = new Set<GreenMarkIndicatorId>(greenMarkIndicators.map((i) => i.id));
+const validGreenMarkProbes = new Set<GreenMarkProbeId>(greenMarkProbes.map((p) => p.id));
 
 const API_CSP = "default-src 'none'; frame-ancestors 'none'";
 const DOC_CSP =
@@ -101,9 +110,18 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
       res.end(req.method === "HEAD" ? undefined : body);
     };
 
+    const rawUrl = req.url ?? "/";
     let url: URL;
     try {
-      url = new URL(req.url ?? "/", `http://${host}`);
+      if (!rawUrl.startsWith("/") || rawUrl.startsWith("//") || rawUrl.startsWith("/\\")) {
+        send(400);
+        return;
+      }
+      url = new URL(rawUrl, `http://${host}`);
+      if (url.origin !== `http://${host}`) {
+        send(400);
+        return;
+      }
     } catch {
       send(400);
       return;
@@ -127,7 +145,36 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
     } else if (url.pathname === "/api/v1/investigation/maintenance") {
       sendStaticApi("application/json; charset=utf-8", maintenanceSummaryJson);
     } else if (url.pathname === "/api/v1/green-mark/summary") {
-      sendStaticApi("application/json; charset=utf-8", greenMarkSummaryJson);
+      if (url.search === "") {
+        send(200, "application/json; charset=utf-8", greenMarkSummaryJson);
+      } else {
+        const paramError = validateQueryParams(
+          url.searchParams,
+          new Set(["indicator", "probe"]),
+        );
+        if (paramError) {
+          send(400, "application/json; charset=utf-8", JSON.stringify({ error: paramError }));
+          return;
+        }
+        const rawIndicator = url.searchParams.get("indicator") ?? "iaq";
+        const rawProbe = url.searchParams.get("probe") ?? "unconnected";
+        if (
+          !validGreenMarkIndicators.has(rawIndicator as GreenMarkIndicatorId) ||
+          !validGreenMarkProbes.has(rawProbe as GreenMarkProbeId)
+        ) {
+          send(
+            400,
+            "application/json; charset=utf-8",
+            JSON.stringify({ error: "invalid-green-mark-parameter" }),
+          );
+          return;
+        }
+        const payload = evaluateGreenMarkEvidence(
+          rawIndicator as GreenMarkIndicatorId,
+          rawProbe as GreenMarkProbeId,
+        );
+        send(200, "application/json; charset=utf-8", JSON.stringify(payload));
+      }
     } else if (url.pathname === "/api/v1/transport/changi") {
       if (url.search === "") {
         send(200, "application/json; charset=utf-8", changiSummaryJson);

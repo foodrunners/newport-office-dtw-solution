@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Download, Info, Pause, Play } from "lucide-react";
 import { Underlay } from "./service-plan";
 import {
@@ -20,7 +20,7 @@ import {
 } from "./simulation";
 import "./playback.css";
 
-import { display, trendLine, trends, units, type Metric } from "./trends";
+import { display, resolveSimulationSelection, trendLine, trends, units, type Metric } from "./trends";
 const centres = { NW: [-38, -12], NE: [-8, -17], SW: [-41, 17], SE: [-9, 16] };
 
 function exportDay(day: Frame[]) {
@@ -289,19 +289,27 @@ function Readings({ room, frame }: { room: Room; frame: Frame }) {
   );
 }
 
-export function Playback({ initial }: { initial: string[] }) {
+export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined)[]; navSeq?: number }) {
   const [name, zoneId, time, field] = initial;
-  const [scenario, setScenario] = useState<Scenario>(
-    Object.hasOwn(cases, name) ? (name as Scenario) : "reference",
-  );
-  const [room, setRoom] = useState(rooms.find((r) => r.id === zoneId) ?? rooms[3]);
-  const [metric, setMetric] = useState<Metric>(
-    Object.hasOwn(trends, field) ? (field as Metric) : "temp",
-  );
-  const [minute, setMinute] = useState(
-    Number(time) >= start && Number(time) <= end && Number(time) % step === 0 ? Number(time) : 660,
-  );
+  const parsed = resolveSimulationSelection([name, zoneId, time, field]);
+  const [scenario, setScenario] = useState<Scenario>(parsed.scenario);
+  const [room, setRoom] = useState<Room>(() => rooms.find((r) => r.id === parsed.zoneId) ?? rooms[3]);
+  const [metric, setMetric] = useState<Metric>(parsed.metric);
+  const [minute, setMinute] = useState<number>(parsed.minute);
   const [playing, setPlaying] = useState(false);
+  const syncedNav = useRef(navSeq);
+
+  useEffect(() => {
+    if (syncedNav.current === navSeq) return;
+    syncedNav.current = navSeq;
+    const next = resolveSimulationSelection([name, zoneId, time, field]);
+    setPlaying(false);
+    setScenario(next.scenario);
+    setRoom(rooms.find((r) => r.id === next.zoneId) ?? rooms[3]);
+    setMinute(next.minute);
+    setMetric(next.metric);
+  }, [name, zoneId, time, field, navSeq]);
+
   const day = useMemo(() => (scenario === "reference" ? refDay : simulate(scenario)), [scenario]);
   const index = (minute - start) / step;
   const frame = day[index];
@@ -315,10 +323,12 @@ export function Playback({ initial }: { initial: string[] }) {
     return () => window.clearTimeout(timer);
   }, [playing, minute]);
   useEffect(() => {
-    if (location.hash.split("/")[0] === "#simulation") {
-      history.replaceState(null, "", `#simulation/${scenario}/${room.id}/${minute}/${metric}`);
+    if (syncedNav.current !== navSeq) return;
+    const target = `#simulation/${scenario}/${room.id}/${minute}/${metric}`;
+    if (location.hash.split("/")[0] === "#simulation" && location.hash !== target) {
+      history.replaceState(null, "", target);
     }
-  }, [scenario, room, minute, metric]);
+  }, [scenario, room, minute, metric, navSeq]);
   function seek(t: number) {
     setPlaying(false);
     setMinute(t);
