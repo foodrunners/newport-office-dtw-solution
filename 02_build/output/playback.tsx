@@ -5,13 +5,13 @@ import {
   cases,
   clock,
   end,
+  formatSimulationDayCsv,
   onset,
   release,
   rooms,
   schedule,
   seed,
   simulate,
-  source,
   start,
   step,
   type Frame,
@@ -24,29 +24,10 @@ import { display, trendLine, trends, units, type Metric } from "./trends";
 const centres = { NW: [-38, -12], NE: [-8, -17], SW: [-41, 17], SE: [-9, 16] };
 
 function exportDay(day: Frame[]) {
-  const rows = ["source,scenario,seed,utc,sgt,point,role,unit,quality,value"];
-  for (const frame of day) {
-    for (const { id, role, unit } of schedule) {
-      const { quality, value } = frame.points[id];
-      const fields = [
-        source,
-        frame.scenario,
-        seed,
-        frame.utc,
-        clock(frame.minute),
-        id,
-        role,
-        unit,
-        quality,
-        typeof value === "number" ? Number(value.toFixed(6)) : (value ?? ""),
-      ];
-      rows.push(fields.map((s) => `"${String(s).replaceAll('"', '""')}"`).join(","));
-    }
-  }
   const a = document.createElement("a");
   a.download = `Newport-L08-simulation-${day[0].scenario}.csv`;
   a.href = URL.createObjectURL(
-    new Blob(["\uFEFF", rows.join("\r\n")], { type: "text/csv;charset=utf-8" }),
+    new Blob(["\uFEFF", formatSimulationDayCsv(day)], { type: "text/csv;charset=utf-8" }),
   );
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);

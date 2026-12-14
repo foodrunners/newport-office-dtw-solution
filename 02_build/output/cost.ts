@@ -44,3 +44,32 @@ export function parseAmount(input: string): number | null {
   const value = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
   return value > 0 ? value : null;
 }
+
+export type CostExport = Readonly<{
+  currency: "SGD";
+  unit: "cents";
+  status: "draft";
+  rows: Line[];
+}>;
+
+export function buildCostExport(rows: Line[]): CostExport {
+  return {
+    currency: "SGD",
+    unit: "cents",
+    status: "draft",
+    rows: validated(rows),
+  };
+}
+
+export function validateCostExport(pack: CostExport): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (pack.currency !== "SGD") errors.push(`Unexpected currency "${String(pack.currency)}"`);
+  if (pack.unit !== "cents") errors.push(`Unexpected unit "${String(pack.unit)}"`);
+  if (pack.status !== "draft") errors.push(`Cost export status must remain "draft"`);
+  try {
+    validated(pack.rows);
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : "Invalid cost rows");
+  }
+  return { valid: errors.length === 0, errors };
+}

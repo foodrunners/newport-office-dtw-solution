@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Download, Plus, Trash2 } from "lucide-react";
 import { assets } from "./assets";
-import { type Line, parseAmount, validated, totals } from "./cost";
+import { buildCostExport, type Line, parseAmount, totals, validateCostExport, validated } from "./cost";
 
 const key = "newport.draft.v1";
 const money = (cents: number) =>
@@ -15,10 +15,12 @@ function load() {
   }
 }
 function download(rows: Line[]) {
+  const pack = buildCostExport(rows);
+  if (!validateCostExport(pack).valid) return;
   const a = document.createElement("a");
   a.download = "newport-draft.json";
   a.href = URL.createObjectURL(
-    new Blob([JSON.stringify({ currency: "SGD", unit: "cents", status: "draft", rows }, null, 2)], {
+    new Blob([JSON.stringify(pack, null, 2)], {
       type: "application/json",
     }),
   );

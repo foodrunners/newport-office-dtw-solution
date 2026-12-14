@@ -5,7 +5,8 @@ import {
   defaultMaintenanceHistory,
   investigateScenario,
   investigationPresets,
-  validateMaintenanceHistory,
+  isValidMaintenancePayload,
+  validateInvestigationReport,
   type InvestigationReport,
   type SyntheticMaintenanceRecord,
 } from "./investigation";
@@ -47,6 +48,7 @@ function formatUtcDay(iso: string): string {
 }
 
 function exportInvestigation(report: InvestigationReport) {
+  if (!validateInvestigationReport(report).valid) return;
   const anchor = document.createElement("a");
   anchor.href = URL.createObjectURL(
     new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
@@ -87,21 +89,8 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
     })
       .then(async (res) => {
         if (!res.ok) throw new Error("Maintenance log request failed");
-        const payload = (await res.json()) as {
-          schema?: string;
-          readOnly?: boolean;
-          autoDispatch?: boolean;
-          acknowledgementEnabled?: boolean;
-          records?: SyntheticMaintenanceRecord[];
-        };
-        if (
-          payload.schema !== "newport.maintenance-log.v1" ||
-          payload.readOnly !== true ||
-          payload.autoDispatch !== false ||
-          payload.acknowledgementEnabled !== false ||
-          !Array.isArray(payload.records) ||
-          !validateMaintenanceHistory(payload.records).valid
-        ) {
+        const payload: unknown = await res.json();
+        if (!isValidMaintenancePayload(payload)) {
           throw new Error("Invalid maintenance payload");
         }
         if (active) setMaintRecords(payload.records);
@@ -150,7 +139,12 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
           </p>
         </div>
         <div className="hist-drill-actions">
-          <button type="button" className="secondary" onClick={() => exportInvestigation(report)}>
+          <button
+            type="button"
+            className="secondary"
+            disabled={maintRecords === null || maintFailed}
+            onClick={() => exportInvestigation(report)}
+          >
             <Download size={16} /> Export investigation JSON
           </button>
           <a className="inline" href={`#building/8/${finding?.primaryLayer ?? "cooling"}/${focusZone}`}>

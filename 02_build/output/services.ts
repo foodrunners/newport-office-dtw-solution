@@ -85,6 +85,14 @@ export function pointList(){
   }
   return Array.from(devices.values()).flatMap(d=>Object.entries(d.points??{}).map(([key,[label,role,unit]])=>({id:`${d.id}.${key}`,device:d.title,scope:d.scope,label,role,unit,state:'Proposed'})));
 }
+export function formatPointScheduleCsv(rows = pointList()): string {
+  const encode = (fields: readonly string[]) => fields.map((s) => `"${s.replaceAll('"', '""')}"`).join(",");
+  const headers = ["id", "device", "scope", "label", "role", "unit", "state"];
+  return [
+    encode(headers),
+    ...rows.map((item) => encode([item.id, item.device, item.scope, item.label, item.role, item.unit, item.state])),
+  ].join("\r\n");
+}
 export function trace(zone:Zone,layer:Layer):Trace{
   const ahu=airHandler(zone),vav=terminal(zone);
   if(layer==='power')return power(zone,ahu);

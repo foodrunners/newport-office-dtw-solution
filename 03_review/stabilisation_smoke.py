@@ -1,7 +1,9 @@
+import json
 import os
 import pathlib
 import subprocess
 import time
+import urllib.error
 import urllib.request
 from playwright.sync_api import expect, sync_playwright
 
@@ -59,18 +61,57 @@ with sync_playwright() as p:
     assert page.evaluate("() => document.activeElement?.tagName") == "MAIN", "Skip link must move focus to <main>"
     assert page.evaluate("() => location.hash") == "#building/8/cooling/SE/L08-AHU", "Skip link must not alter hash route"
 
-    # 2. Operator guide on Building home is collapsed by default, expands with 5-stop demo route
+    # 2. Operator guide on Building home is collapsed by default, toggles cleanly via keyboard Enter/Space
     page.goto(uri, wait_until="load")
     guide = page.locator("details.b-guide")
     expect(guide).to_have_count(1)
     assert guide.get_attribute("open") is None, "Operator guide must stay collapsed by default on Building home"
-    guide.locator("summary").click()
+    guide_summary = guide.locator("summary")
+    guide_summary.focus()
+    page.keyboard.press("Enter")
+    assert guide.get_attribute("open") is not None, "Keyboard Enter on summary must open Operator guide"
     expect(guide).to_contain_text("No live BMS")
     expect(guide.get_by_role("link", name="L8 cooling cutaway")).to_be_visible()
     expect(guide.get_by_role("link", name="Operational investigation")).to_have_attribute(
         "href", "#review/investigation/fan/SE/660"
     )
     expect(guide.get_by_role("link", name="Changi travel gate")).to_be_visible()
+    page.keyboard.press("Tab")
+    assert page.evaluate("() => document.activeElement?.getAttribute('href')") == "#building/8/cooling/SE/L08-AHU", (
+        "Tab from open Operator guide summary must land on first demo route link"
+    )
+    guide_summary.focus()
+    page.keyboard.press("Space")
+    assert guide.get_attribute("open") is None, "Keyboard Space on summary must collapse Operator guide"
+
+    # 2b. Keyboard interaction across L8 cutaway controls, sliders, details drawers, and Site MRT demo
+    page.goto(uri + "#building/8/cooling/SE/L08-AHU", wait_until="load")
+    for sel in ["details.b-sources", "details.b-hist-panel"]:
+        det = page.locator(sel).first
+        if det.count() > 0:
+            was_open = det.get_attribute("open") is not None
+            det.locator("summary").focus()
+            page.keyboard.press("Enter")
+            now_open = det.get_attribute("open") is not None
+            assert now_open != was_open, f"Keyboard Enter failed to toggle {sel}"
+            page.keyboard.press("Enter")
+
+    page.goto(uri + "#simulation/reference/SE/660/co2", wait_until="load")
+    sim_slider = page.locator('input[aria-label="Simulation time"]')
+    expect(sim_slider).to_have_attribute("aria-valuetext", "11:00 SGT")
+    sim_slider.focus()
+    page.keyboard.press("ArrowRight")
+    expect(sim_slider).to_have_attribute("aria-valuetext", "11:05 SGT")
+
+    page.goto(uri + "#site/1839626476/EW14", wait_until="load")
+    demo_slider = page.locator('input[aria-label="Train demo"]')
+    expect(demo_slider).to_be_visible()
+    demo_vt0 = demo_slider.get_attribute("aria-valuetext") or ""
+    assert "0.0 s" in demo_vt0, f"Train demo slider missing descriptive aria-valuetext: {demo_vt0!r}"
+    demo_slider.focus()
+    page.keyboard.press("ArrowRight")
+    demo_vt1 = demo_slider.get_attribute("aria-valuetext") or ""
+    assert demo_vt1 != demo_vt0 and "s" in demo_vt1, f"Keyboard ArrowRight did not update Train demo aria-valuetext: {demo_vt1!r}"
 
     # 3. Hash transitions while mounted on #review/travel and #green must resync controls
     page.goto(uri + "#review/travel/rail/rail-cancellation/T4", wait_until="load")
@@ -151,6 +192,10 @@ with sync_playwright() as p:
                         }
                     }
                 }
+                for (const r of document.querySelectorAll('input[type="range"]')) {
+                    if (!r.getAttribute('aria-label')) probs.push('unlabeled-range');
+                    if (!r.getAttribute('aria-valuetext')) probs.push(`range-no-valuetext(${r.getAttribute('aria-label') || 'unnamed'})`);
+                }
                 for (const b of document.querySelectorAll('button')) {
                     const st = getComputedStyle(b);
                     if (st.display === 'none' || st.visibility === 'hidden') continue;
@@ -167,6 +212,91 @@ with sync_playwright() as p:
     assert not external, f"Unexpected external requests: {external}"
     assert not errors, f"Console/page errors in offline sweep: {errors}"
     ctx.close()
+
+    # 5b. Real browser export download verification across JSON & CSV views (offline, read-only)
+    dl_ctx = browser.new_context(
+        viewport={"width": 1280, "height": 900},
+        offline=True,
+        reduced_motion="reduce",
+        accept_downloads=True,
+    )
+    dl_page = dl_ctx.new_page()
+    dl_errors = []
+    dl_page.on("pageerror", lambda err: dl_errors.append(str(err)))
+
+    # Green Mark readiness pack
+    dl_page.goto(uri + "#green/iaq/unconnected", wait_until="load")
+    with dl_page.expect_download() as d_gm:
+        dl_page.get_by_role("button", name="Export readiness JSON").click()
+    gm_json = json.loads(pathlib.Path(d_gm.value.path()).read_text(encoding="utf-8"))
+    assert gm_json["schema"] == "newport.green-mark-readiness-export.v1"
+    assert gm_json["certificationClaim"] is False
+    assert gm_json["qualifiedForVerification"] is False
+    assert gm_json["containsRealEvidence"] is False
+    assert gm_json["scopedCoverage"]["wholeBuildingValid"] is False
+
+    # Changi travel readiness pack
+    dl_page.goto(uri + "#review/travel/rail/rail-cancellation/T3", wait_until="load")
+    with dl_page.expect_download() as d_tr:
+        dl_page.get_by_role("button", name="Export readiness JSON").click()
+    tr_json = json.loads(pathlib.Path(d_tr.value.path()).read_text(encoding="utf-8"))
+    assert tr_json["schema"] == "newport.changi-transport-export.v1"
+    assert tr_json["liveFeedConnected"] is False
+    assert tr_json["rehearsalMinutes"] is None
+    assert tr_json["busExpansionDeferred"] is True
+
+    # Historian synthetic JSON
+    dl_page.goto(uri + "#review/historian/recovery/L08-IAQ.CO2", wait_until="load")
+    with dl_page.expect_download() as d_hi:
+        dl_page.get_by_role("button", name="Export synthetic JSON").click()
+    hi_json = json.loads(pathlib.Path(d_hi.value.path()).read_text(encoding="utf-8"))
+    assert hi_json["schema"] == "newport.historian-read.v1"
+    assert hi_json["provenance"] == "synthetic-fixture"
+    assert hi_json["current"]["value"] is None
+
+    # Investigation JSON
+    dl_page.goto(uri + "#review/investigation/fan/SE/660", wait_until="load")
+    with dl_page.expect_download() as d_inv:
+        dl_page.get_by_role("button", name="Export investigation JSON").click()
+    inv_json = json.loads(pathlib.Path(d_inv.value.path()).read_text(encoding="utf-8"))
+    assert inv_json["schema"] == "newport.investigation.v1"
+    assert inv_json["liveAlarmState"] is False
+    assert inv_json["autoDispatch"] is False
+
+    # Service Register GeoJSON (41 devices)
+    dl_page.goto(uri + "#review/assets/L08-AHU", wait_until="load")
+    with dl_page.expect_download() as d_geo:
+        dl_page.get_by_role("button", name="Export GeoJSON").click()
+    geo_json = json.loads(pathlib.Path(d_geo.value.path()).read_text(encoding="utf-8"))
+    assert geo_json["type"] == "FeatureCollection" and len(geo_json["features"]) == 41
+
+    # Proposed point list CSV (45 rows + header)
+    dl_page.goto(uri + "#systems/cooling/SE/L08-AHU", wait_until="load")
+    with dl_page.expect_download() as d_pt:
+        dl_page.get_by_role("button", name="Export point list").click()
+    pt_csv = pathlib.Path(d_pt.value.path()).read_text(encoding="utf-8-sig").splitlines()
+    assert len(pt_csv) == 46 and pt_csv[0] == '"id","device","scope","label","role","unit","state"'
+
+    # Simulation outage CSV (193 x 45 rows + header; missing encoded blank)
+    dl_page.goto(uri + "#simulation/outage/SE/660/co2", wait_until="load")
+    with dl_page.expect_download() as d_sim:
+        dl_page.get_by_role("button", name="Export day CSV").click()
+    sim_csv = pathlib.Path(d_sim.value.path()).read_text(encoding="utf-8-sig").splitlines()
+    assert len(sim_csv) == 193 * 45 + 1
+    assert any(line.endswith(',"missing",""') for line in sim_csv[1:])
+
+    # Keyboard-only Cost draft creation + JSON export (isolated context)
+    dl_page.goto(uri + "#cost", wait_until="load")
+    dl_page.fill('input[name="description"]', "Keyboard filter test")
+    dl_page.fill('input[name="value"]', "1250.50")
+    dl_page.locator('input[name="value"]').press("Enter")
+    with dl_page.expect_download() as d_cost:
+        dl_page.get_by_role("button", name="Export all years").click()
+    cost_json = json.loads(pathlib.Path(d_cost.value.path()).read_text(encoding="utf-8"))
+    assert cost_json["currency"] == "SGD" and cost_json["unit"] == "cents" and cost_json["status"] == "draft"
+    assert len(cost_json["rows"]) == 1 and cost_json["rows"][0]["cents"] == 125050
+    assert not dl_errors, f"Export/keyboard errors: {dl_errors}"
+    dl_ctx.close()
 
     # 6. No-WebGL fallback guidance across Building, L8 cutaway, MRT and Systems 3D
     nw_ctx = browser.new_context(viewport={"width": 1280, "height": 900}, offline=True, reduced_motion="reduce")
@@ -221,6 +351,20 @@ with sync_playwright() as p:
             with urllib.request.urlopen(base_url + ep, timeout=5) as resp:
                 assert resp.status == 200, f"{ep} returned {resp.status}"
                 assert "no-store" in resp.headers.get("Cache-Control", ""), f"{ep} missing no-store"
+                assert resp.headers.get("Referrer-Policy") == "no-referrer", f"{ep} missing Referrer-Policy"
+
+        # Verify HPP / unexpected parameter rejections live on loopback
+        for bad_ep, expected_err in [
+            ("api/v1/transport/changi?mode=rail&mode=bus&scenario=unconnected&terminal=T3", "duplicate-parameter"),
+            ("api/v1/green-mark/summary?unexpected=1", "unexpected-parameter"),
+        ]:
+            try:
+                urllib.request.urlopen(base_url + bad_ep, timeout=5)
+                raise AssertionError(f"Expected 400 on {bad_ep}")
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 400, f"{bad_ep} returned {exc.code}"
+                body = json.loads(exc.read().decode("utf-8"))
+                assert body.get("error") == expected_err, f"{bad_ep} body: {body}"
 
         lctx = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
         lpage = lctx.new_page()
@@ -233,6 +377,73 @@ with sync_playwright() as p:
         alert.get_by_role("button", name="Retry").click()
         expect(lpage.locator(".register-head")).to_contain_text("Local API · study model")
         expect(lpage.locator(".device-record h1")).to_contain_text("AHU-S")
+
+        # Malformed 200 JSON payloads fail closed across Historian, Transport and Investigation clients
+        lpage.route(
+            "**/api/v1/historian/points*",
+            lambda r: r.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "schema": "newport.historian-read.v1",
+                    "provenance": "synthetic-fixture",
+                    "datasetRevision": "synthetic-l08-2026-12-r1",
+                    "evaluatedAt": 0,
+                    "evaluatedAtUtc": "2026-12-13T01:02:00.000Z",
+                    "current": {"pointId": "L08-IAQ.CO2", "state": "missing", "value": 0},
+                    "series": [],
+                }),
+            ),
+        )
+        lpage.goto(base_url + "#review/historian/recovery/L08-IAQ.CO2", wait_until="load")
+        expect(lpage.locator('[role="alert"]')).to_be_visible()
+        expect(lpage.get_by_role("button", name="Export synthetic JSON")).to_be_disabled()
+        lpage.unroute("**/api/v1/historian/points*")
+
+        lpage.route(
+            "**/api/v1/transport/changi*",
+            lambda r: r.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "mode": "rail",
+                    "scenarioId": "unconnected",
+                    "terminal": "T1",
+                    "liveFeedConnected": False,
+                    "isRealEta": False,
+                    "isObservedPosition": False,
+                    "isThroughTrain": False,
+                    "liveEtaMinutes": None,
+                    "badgeText": "Tampered",
+                    "status": "withheld-unconnected",
+                    "legs": [],
+                }),
+            ),
+        )
+        lpage.goto(base_url + "#review/travel/rail/unconnected/T3", wait_until="load")
+        expect(lpage.locator('[role="alert"]')).to_be_visible()
+        expect(lpage.locator("body")).not_to_contain_text("Tampered")
+        lpage.unroute("**/api/v1/transport/changi*")
+
+        lpage.route(
+            "**/api/v1/investigation/maintenance",
+            lambda r: r.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "schema": "newport.maintenance-log.v1",
+                    "provenance": "live-cmms",
+                    "readOnly": True,
+                    "autoDispatch": False,
+                    "acknowledgementEnabled": False,
+                    "records": [],
+                }),
+            ),
+        )
+        lpage.goto(base_url + "#review/investigation/fan/SE/660", wait_until="load")
+        expect(lpage.locator('[role="alert"]')).to_be_visible()
+        expect(lpage.get_by_role("button", name="Export investigation JSON")).to_be_disabled()
+        lpage.unroute("**/api/v1/investigation/maintenance")
         lctx.close()
     finally:
         proc.terminate()

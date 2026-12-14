@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Box, ChevronRight, Download, ExternalLink, Fan, Info, Layers, Network, Scan, Zap } from "lucide-react";
 import { assets } from "./assets";
 import { ServicePlan } from "./service-plan";
-import { deviceOn, layers, lines, pointList, trace, zones, type Device, type Layer, type Zone } from "./services";
+import { deviceOn, formatPointScheduleCsv, layers, lines, pointList, trace, zones, type Device, type Layer, type Zone } from "./services";
 import { Viewer } from "./viewer";
 import "./systems.css";
 
@@ -13,8 +13,7 @@ const systems = {
 };
 const schedule = pointList();
 function exportSchedule() {
-  const row = (fields: string[]) => fields.map((s) => `"${s.replaceAll('"', '""')}"`).join(",");
-  const csv = [row(Object.keys(schedule[0])), ...schedule.map((item) => row(Object.values(item)))].join("\r\n");
+  const csv = formatPointScheduleCsv(schedule);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
   a.download = "Newport-L08-proposed-points.csv";

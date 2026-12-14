@@ -470,6 +470,7 @@ function RailScene({ code, way, children }: Choice & { children: ReactNode }) {
           <input
             type="range"
             aria-label="Train demo"
+            aria-valuetext={`${elapsed.toFixed(1)} s — ${elapsed > 0 ? pose.phase : "Ready"}`}
             min={0}
             max={12}
             step={0.05}

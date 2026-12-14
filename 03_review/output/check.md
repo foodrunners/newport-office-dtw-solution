@@ -1,5 +1,13 @@
 pass
-# Review · Stabilisation, accessibility & handoff readiness
+# Review · Loopback contract hardening, export verification & keyboard QA
+
+- `npm run check` (76 files linted with 0 warnings, strict TypeScript, 87/87 Node tests, `dist/index.html` SHA-256 `10c51f8c7fda4bd839840b3f00b6951dc600e45f65c0e9c9b710558a027e7b25`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests and zero unintended `localStorage` writes):
+  - Keyboard-only `Enter`/`Space`/`Tab`/`ArrowRight` traversal across Operator guide, L8 cutaway `<details>` disclosures, Simulation time slider, Site MRT `Train demo` slider (`aria-valuetext` verified across all range inputs on all 20 routes × 3 viewports) and Cost draft form submission.
+  - Real browser download verification across all 8 JSON/CSV/GeoJSON exports (Green Mark readiness pack, Changi transport readiness pack, Historian synthetic JSON, Investigation JSON, 41-device GeoJSON, 45-row proposed point CSV, 193×45 Simulation outage CSV with blank missing values, and Cost draft JSON in integer cents).
+  - Live loopback verification of `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, HTTP 400 `duplicate-parameter` / `unexpected-parameter` rejections, and malformed-200-JSON fail-closed handling across Historian, Transport and Investigation clients (surfacing `[role="alert"]` and disabling stale exports).
+
+## Stabilisation, accessibility & handoff readiness
 
 - `npm run check` (75 files linted with 0 warnings, strict TypeScript, 80/80 Node tests, `dist/index.html` SHA-256 `414ba52c3f24fab81d9e8b77b8eb9ccc2e6e9dfd31ebef63024747f2df3d1497`), `python -I _tools/links.py` and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests and zero `localStorage` writes):

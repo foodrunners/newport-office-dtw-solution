@@ -837,3 +837,114 @@ export function pointContext(pointId: string): { deviceId: string; zoneId: "NW" 
   if (deviceId === "IAQ-SW") return { deviceId, zoneId: "SW", layer: "bms" };
   return { deviceId: "L08-IAQ", zoneId: "SE", layer: "bms" };
 }
+
+const VALID_BUCKET_STATES = new Set<string>(["accepted", "missing", "conflict", "invalid"]);
+const VALID_CURRENT_STATES = new Set<string>([
+  "accepted",
+  "missing",
+  "conflict",
+  "invalid",
+  "stale",
+  "restricted",
+]);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function isNonNegativeInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+export function isValidHistorianRead(
+  payload: unknown,
+  expectedPoint?: string,
+): payload is HistorianRead {
+  if (!isPlainRecord(payload)) return false;
+  if (
+    payload.schema !== HISTORIAN_SCHEMA ||
+    payload.provenance !== "synthetic-fixture" ||
+    typeof payload.datasetRevision !== "string" ||
+    typeof payload.evaluatedAt !== "number" ||
+    !Number.isSafeInteger(payload.evaluatedAt) ||
+    typeof payload.evaluatedAtUtc !== "string"
+  ) {
+    return false;
+  }
+
+  const current = payload.current;
+  if (!isPlainRecord(current)) return false;
+  if (
+    current.provenance !== "synthetic-fixture" ||
+    typeof current.state !== "string" ||
+    !VALID_CURRENT_STATES.has(current.state) ||
+    typeof current.pointId !== "string" ||
+    (expectedPoint !== undefined && current.pointId !== expectedPoint) ||
+    typeof current.unit !== "string" ||
+    typeof current.scope !== "string" ||
+    typeof current.source !== "string" ||
+    typeof current.nativeTag !== "string" ||
+    typeof current.mappingRevision !== "string" ||
+    typeof current.maxAgeMs !== "number" ||
+    !Number.isFinite(current.maxAgeMs) ||
+    current.maxAgeMs <= 0
+  ) {
+    return false;
+  }
+  if (current.state === "accepted") {
+    if (typeof current.value !== "number" || !Number.isFinite(current.value)) return false;
+  } else if (current.value !== null) {
+    return false;
+  }
+
+  const summary = payload.summary;
+  if (
+    !isPlainRecord(summary) ||
+    !isNonNegativeInt(summary.totalBuckets) ||
+    !isNonNegativeInt(summary.accepted) ||
+    !isNonNegativeInt(summary.missing) ||
+    !isNonNegativeInt(summary.conflict) ||
+    !isNonNegativeInt(summary.invalid) ||
+    !isNonNegativeInt(summary.late) ||
+    !isNonNegativeInt(summary.deduplicated) ||
+    !isNonNegativeInt(summary.quarantined)
+  ) {
+    return false;
+  }
+
+  if (!Array.isArray(payload.series) || !Array.isArray(payload.arrivals)) return false;
+  for (const bucket of payload.series) {
+    if (!isPlainRecord(bucket)) return false;
+    if (
+      typeof bucket.observedAt !== "string" ||
+      typeof bucket.receivedAt !== "number" ||
+      !Number.isFinite(bucket.receivedAt) ||
+      typeof bucket.state !== "string" ||
+      !VALID_BUCKET_STATES.has(bucket.state) ||
+      typeof bucket.unit !== "string" ||
+      typeof bucket.quality !== "string" ||
+      !Array.isArray(bucket.revisions) ||
+      !isNonNegativeInt(bucket.arrivalCount) ||
+      typeof bucket.delayMs !== "number" ||
+      !Number.isFinite(bucket.delayMs)
+    ) {
+      return false;
+    }
+    if (bucket.state === "accepted") {
+      if (typeof bucket.value !== "number" || !Number.isFinite(bucket.value)) return false;
+    } else if (bucket.value !== null) {
+      return false;
+    }
+  }
+  for (const arrival of payload.arrivals) {
+    if (
+      !isPlainRecord(arrival) ||
+      typeof arrival.receivedAt !== "number" ||
+      !Number.isFinite(arrival.receivedAt) ||
+      typeof arrival.outcome !== "string"
+    ) {
+      return false;
+    }
+  }
+  return true;
+}

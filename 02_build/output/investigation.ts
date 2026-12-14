@@ -324,8 +324,12 @@ export function validateMaintenanceHistory(records: readonly SyntheticMaintenanc
   const seenIds = new Set<string>();
 
   for (const record of records) {
-    if (!SYNTH_WO_PATTERN.test(record.recordId)) {
-      errors.push(`Record "${record.recordId}" must use SYNTH-WO-YYYY-NNN synthetic study ID`);
+    if (!record || typeof record !== "object" || Array.isArray(record)) {
+      errors.push("Maintenance entry must be an object");
+      continue;
+    }
+    if (typeof record.recordId !== "string" || !SYNTH_WO_PATTERN.test(record.recordId)) {
+      errors.push(`Record "${String(record.recordId)}" must use SYNTH-WO-YYYY-NNN synthetic study ID`);
     }
     if (seenIds.has(record.recordId)) {
       errors.push(`Duplicate maintenance recordId "${record.recordId}"`);
@@ -371,6 +375,26 @@ export function maintenanceSummary(
     count: records.length,
     records,
   };
+}
+
+export type MaintenanceSummaryPayload = ReturnType<typeof maintenanceSummary>;
+
+export function isValidMaintenancePayload(
+  payload: unknown,
+): payload is MaintenanceSummaryPayload {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
+  const p = payload as Record<string, unknown>;
+  if (
+    p.schema !== MAINTENANCE_SCHEMA ||
+    p.provenance !== "synthetic-study" ||
+    p.readOnly !== true ||
+    p.autoDispatch !== false ||
+    p.acknowledgementEnabled !== false ||
+    !Array.isArray(p.records)
+  ) {
+    return false;
+  }
+  return validateMaintenanceHistory(p.records as readonly SyntheticMaintenanceRecord[]).valid;
 }
 
 const scenarioCache = new Map<Scenario, Frame[]>();
@@ -1206,4 +1230,46 @@ export function investigateScenario(
   const idx = Math.round((safeMinute - start) / step);
   const frame = frames[idx] ?? frames[0];
   return investigateFrame(frame, focusZone, maintenanceRecords);
+}
+
+export function validateInvestigationReport(report: InvestigationReport): {
+  valid: boolean;
+  errors: string[];
+} {
+  const errors: string[] = [];
+  if (report.schema !== INVESTIGATION_SCHEMA) {
+    errors.push(`Unexpected investigation schema "${String(report.schema)}"`);
+  }
+  if (report.provenance !== "simulated-study") {
+    errors.push(`Investigation provenance must stay "simulated-study"`);
+  }
+  if (report.liveAlarmState !== false) {
+    errors.push("Investigation report must keep liveAlarmState=false");
+  }
+  if (report.autoDispatch !== false) {
+    errors.push("Investigation report must keep autoDispatch=false");
+  }
+  if (report.acknowledgementEnabled !== false) {
+    errors.push("Investigation report must keep acknowledgementEnabled=false");
+  }
+  if (parseCanonicalUtc(report.utc) === undefined) {
+    errors.push(`Non-canonical investigation UTC timestamp "${String(report.utc)}"`);
+  }
+  if (!Array.isArray(report.findings) || report.findings.length === 0) {
+    errors.push("Investigation report must include at least one finding");
+  } else {
+    for (const finding of report.findings) {
+      if (finding.liveAlarmState !== false) {
+        errors.push(`Finding "${finding.id}" must keep liveAlarmState=false`);
+      }
+      if (finding.independentOfAirflowArrows !== true) {
+        errors.push(`Finding "${finding.id}" must stay independent of directional airflow arrows`);
+      }
+      const maintCheck = validateMaintenanceHistory(finding.maintenance);
+      if (!maintCheck.valid) {
+        errors.push(...maintCheck.errors);
+      }
+    }
+  }
+  return { valid: errors.length === 0, errors };
 }

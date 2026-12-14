@@ -215,3 +215,42 @@ test("loopback exposes read-only Changi transport gates agreeing with offline ev
   }
   assert.equal((await fetch(api, { headers: { Origin: "https://example.org" } })).status, 403);
 });
+
+test("loopback rejects duplicate query params (HPP), unexpected params on parameterless routes and sets Referrer-Policy", async (t) => {
+  const { server, url } = await start("<head></head><body>test</body>");
+  t.after(() => {
+    server.close();
+  });
+
+  // Defense-in-depth Referrer-Policy on document and API routes
+  const docRes = await fetch(url);
+  assert.equal(docRes.headers.get("referrer-policy"), "no-referrer");
+  const geoRes = await fetch(`${url}api/v1/services.geojson`);
+  assert.equal(geoRes.headers.get("referrer-policy"), "no-referrer");
+
+  // Duplicate query parameters (HTTP Parameter Pollution) fail closed with 400
+  const dupTransport = await fetch(
+    `${url}api/v1/transport/changi?mode=rail&mode=bus&scenario=unconnected&terminal=T3`,
+  );
+  assert.equal(dupTransport.status, 400);
+  assert.deepEqual(await dupTransport.json(), { error: "duplicate-parameter" });
+
+  const dupHistorian = await fetch(
+    `${url}api/v1/historian/points?scenario=recovery&scenario=conflict&point=L08-IAQ.CO2`,
+  );
+  assert.equal(dupHistorian.status, 400);
+  assert.deepEqual(await dupHistorian.json(), { error: "duplicate-parameter" });
+
+  // Unexpected query parameters on parameterless API endpoints fail closed with 400
+  for (const ep of [
+    "api/v1/services.geojson",
+    "api/v1/bim-gis/summary",
+    "api/v1/investigation/maintenance",
+    "api/v1/green-mark/summary",
+    "api/v1/historian/scenarios",
+  ]) {
+    const bad = await fetch(`${url}${ep}?unexpected=1`);
+    assert.equal(bad.status, 400, `Expected 400 for ${ep}?unexpected=1`);
+    assert.deepEqual(await bad.json(), { error: "unexpected-parameter" });
+  }
+});

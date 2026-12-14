@@ -166,3 +166,26 @@ export function simulate(scenario: Scenario): Frame[] {
   }
   return frames;
 }
+
+export function formatSimulationDayCsv(day: readonly Frame[]): string {
+  const rows = ["source,scenario,seed,utc,sgt,point,role,unit,quality,value"];
+  for (const frame of day) {
+    for (const { id, role, unit } of schedule) {
+      const { quality, value } = frame.points[id];
+      const fields = [
+        source,
+        frame.scenario,
+        seed,
+        frame.utc,
+        clock(frame.minute),
+        id,
+        role,
+        unit,
+        quality,
+        typeof value === "number" ? Number(value.toFixed(6)) : (value ?? ""),
+      ];
+      rows.push(fields.map((s) => `"${String(s).replaceAll('"', '""')}"`).join(","));
+    }
+  }
+  return rows.join("\r\n");
+}

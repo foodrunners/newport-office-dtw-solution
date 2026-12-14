@@ -7,6 +7,7 @@ import {
   buildChangiExport,
   changiScenarios,
   evaluateChangiScenario,
+  isValidTransportEvaluation,
   resolveChangiTerminal,
   resolveTransportMode,
   resolveTransportScenario,
@@ -18,21 +19,6 @@ import {
   type TransportMode,
   type TransportScenarioId,
 } from "./transport";
-
-function isValidEvaluationPayload(payload: unknown): payload is TransportEvaluation {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
-  const p = payload as Record<string, unknown>;
-  return (
-    p.liveFeedConnected === false &&
-    p.isRealEta === false &&
-    p.isObservedPosition === false &&
-    p.isThroughTrain === false &&
-    p.liveEtaMinutes === null &&
-    Array.isArray(p.legs) &&
-    typeof p.badgeText === "string" &&
-    typeof p.status === "string"
-  );
-}
 
 function downloadChangiPack(evaluation: TransportEvaluation) {
   const pack = buildChangiExport(evaluation, new Date().toISOString());
@@ -146,7 +132,7 @@ export function TravelGate({
       })
       .then((parsed: unknown) => {
         if (!active) return;
-        if (!isValidEvaluationPayload(parsed)) {
+        if (!isValidTransportEvaluation(parsed, { mode, scenarioId, terminal })) {
           throw new Error("Transport API payload failed contract check");
         }
         setState({ loading: false, failed: false, evaluation: parsed, attempt });

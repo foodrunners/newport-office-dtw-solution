@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  HISTORIAN_SCHEMA,
+  isValidHistorianRead,
   readScenarioHistory,
   type HistorianRead,
   type HistorianScenarioId,
@@ -13,18 +13,6 @@ export function isLocalHistorianMode(): boolean {
     location.protocol === "http:" &&
     location.hostname === "127.0.0.1" &&
     Boolean(document.querySelector('meta[name="newport-local"][content="v1"]'))
-  );
-}
-
-function isValidHistorianRead(payload: unknown, expectedPoint: string): payload is HistorianRead {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
-  const data = payload as Record<string, unknown>;
-  const current = data.current as Record<string, unknown> | undefined;
-  return (
-    data.schema === HISTORIAN_SCHEMA &&
-    data.provenance === "synthetic-fixture" &&
-    Array.isArray(data.series) &&
-    Boolean(current && current.pointId === expectedPoint)
   );
 }
 

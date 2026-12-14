@@ -38,6 +38,19 @@ function parseClockParam(raw: string | null): number | undefined | null {
   return parsed === undefined ? null : parsed;
 }
 
+function validateQueryParams(
+  params: URLSearchParams,
+  allowed: ReadonlySet<string>,
+): "unexpected-parameter" | "duplicate-parameter" | null {
+  const seen = new Set<string>();
+  for (const key of params.keys()) {
+    if (!allowed.has(key)) return "unexpected-parameter";
+    if (seen.has(key)) return "duplicate-parameter";
+    seen.add(key);
+  }
+  return null;
+}
+
 // A fixed, public-study snapshot, not a general static file server or control gateway.
 export async function start(html: string, storeOptions?: OpenStoreOptions) {
   const store = await openHistorianStore(storeOptions);
@@ -60,6 +73,7 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
     res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "no-referrer");
     if (req.headers.host !== host || (req.headers.origin !== undefined && req.headers.origin !== `http://${host}`)) {
       res.writeHead(403).end();
       return;
@@ -85,30 +99,35 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
       return;
     }
 
+    const sendStaticApi = (contentType: string, body: string) => {
+      if (url.search !== "") {
+        send(400, "application/json; charset=utf-8", JSON.stringify({ error: "unexpected-parameter" }));
+        return;
+      }
+      send(200, contentType, body);
+    };
+
     if (url.pathname === "/" || url.pathname === "/index.html") {
       send(200, "text/html; charset=utf-8", page);
-    } else if (url.pathname === "/api/v1/services.geojson" && url.search === "") {
-      send(200, "application/geo+json; charset=utf-8", geo);
-    } else if (url.pathname === "/api/v1/bim-gis/summary" && url.search === "") {
-      send(200, "application/json; charset=utf-8", bimGisSummaryJson);
-    } else if (url.pathname === "/api/v1/investigation/maintenance" && url.search === "") {
-      send(200, "application/json; charset=utf-8", maintenanceSummaryJson);
-    } else if (url.pathname === "/api/v1/green-mark/summary" && url.search === "") {
-      send(200, "application/json; charset=utf-8", greenMarkSummaryJson);
+    } else if (url.pathname === "/api/v1/services.geojson") {
+      sendStaticApi("application/geo+json; charset=utf-8", geo);
+    } else if (url.pathname === "/api/v1/bim-gis/summary") {
+      sendStaticApi("application/json; charset=utf-8", bimGisSummaryJson);
+    } else if (url.pathname === "/api/v1/investigation/maintenance") {
+      sendStaticApi("application/json; charset=utf-8", maintenanceSummaryJson);
+    } else if (url.pathname === "/api/v1/green-mark/summary") {
+      sendStaticApi("application/json; charset=utf-8", greenMarkSummaryJson);
     } else if (url.pathname === "/api/v1/transport/changi") {
       if (url.search === "") {
         send(200, "application/json; charset=utf-8", changiSummaryJson);
       } else {
-        const allowed = new Set(["mode", "scenario", "terminal"]);
-        for (const key of url.searchParams.keys()) {
-          if (!allowed.has(key)) {
-            send(
-              400,
-              "application/json; charset=utf-8",
-              JSON.stringify({ error: "unexpected-parameter" }),
-            );
-            return;
-          }
+        const paramError = validateQueryParams(
+          url.searchParams,
+          new Set(["mode", "scenario", "terminal"]),
+        );
+        if (paramError) {
+          send(400, "application/json; charset=utf-8", JSON.stringify({ error: paramError }));
+          return;
         }
         const rawMode = url.searchParams.get("mode") ?? "rail";
         const rawScenario = url.searchParams.get("scenario") ?? "unconnected";
@@ -132,15 +151,16 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
         );
         send(200, "application/json; charset=utf-8", JSON.stringify(payload));
       }
-    } else if (url.pathname === "/api/v1/historian/scenarios" && url.search === "") {
-      send(200, "application/json; charset=utf-8", catalogJson);
+    } else if (url.pathname === "/api/v1/historian/scenarios") {
+      sendStaticApi("application/json; charset=utf-8", catalogJson);
     } else if (url.pathname === "/api/v1/historian/points") {
-      const allowed = new Set(["scenario", "point", "at"]);
-      for (const key of url.searchParams.keys()) {
-        if (!allowed.has(key)) {
-          send(400, "application/json; charset=utf-8", JSON.stringify({ error: "unexpected-parameter" }));
-          return;
-        }
+      const paramError = validateQueryParams(
+        url.searchParams,
+        new Set(["scenario", "point", "at"]),
+      );
+      if (paramError) {
+        send(400, "application/json; charset=utf-8", JSON.stringify({ error: paramError }));
+        return;
       }
       const scenarioParam = url.searchParams.get("scenario");
       const pointParam = url.searchParams.get("point");

@@ -305,3 +305,26 @@ test("historian quarantines simulation, reversed clocks and extra fields while a
   assert.equal(mixed.current.value, 625);
   assert.equal(mixed.summary.quarantined, 2);
 });
+
+test("disposable NDJSON store handles concurrent parallel rebuilds without temp-file collisions or stray .tmp files", async (t) => {
+  const { mkdtemp, readdir, rm } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { openHistorianStore } = await import("../02_build/output/historian-store.ts");
+
+  const dir = await mkdtemp(resolve(process.cwd(), ".local", "historian-race-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const results = await Promise.all(
+    Array.from({ length: 6 }, () =>
+      openHistorianStore({ dir, filename: "parallel.ndjson", rebuild: true }),
+    ),
+  );
+  const firstHash = results[0].sha256;
+  for (const store of results) {
+    assert.equal(store.sha256, firstHash);
+  }
+  const entries = await readdir(dir);
+  assert.deepEqual(entries, ["parallel.ndjson"]);
+});

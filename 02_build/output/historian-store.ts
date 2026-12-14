@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { access, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
+import { access, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -132,39 +132,62 @@ export type OpenStoreOptions = Readonly<{
   rebuild?: boolean;
 }>;
 
+const storeLocks = new Map<string, Promise<unknown>>();
+
+function serializePathOp<T>(filePath: string, task: () => Promise<T>): Promise<T> {
+  const prev = storeLocks.get(filePath) ?? Promise.resolve();
+  const next = prev.then(task);
+  const tail = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  const settled = tail.then(() => {
+    if (storeLocks.get(filePath) === settled) storeLocks.delete(filePath);
+  });
+  storeLocks.set(filePath, settled);
+  return next;
+}
+
 export async function openHistorianStore(options: OpenStoreOptions = {}): Promise<HistorianStore> {
   const { dirPath, filePath } = ensureDisposablePath(
     options.dir ?? DEFAULT_DIR,
     options.filename ?? DEFAULT_FILE,
   );
-  await mkdir(dirPath, { recursive: true });
+  return serializePathOp(filePath, async () => {
+    await mkdir(dirPath, { recursive: true });
 
-  let exists = false;
-  if (!options.rebuild) {
-    try {
-      await access(filePath);
-      exists = true;
-    } catch {
-      exists = false;
+    let exists = false;
+    if (!options.rebuild) {
+      try {
+        await access(filePath);
+        exists = true;
+      } catch {
+        exists = false;
+      }
     }
-  }
 
-  if (!exists || options.rebuild) {
-    const content = serializeSyntheticDataset();
-    const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-    await writeFile(tmpPath, content, "utf8");
-    await rename(tmpPath, filePath);
-  }
+    if (!exists || options.rebuild) {
+      const content = serializeSyntheticDataset();
+      const tmpPath = `${filePath}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+      try {
+        await writeFile(tmpPath, content, "utf8");
+        await rename(tmpPath, filePath);
+      } catch (err) {
+        await unlink(tmpPath).catch(() => undefined);
+        throw err;
+      }
+    }
 
-  const rawText = await readFile(filePath, "utf8");
-  const arrivals = parseStoreContent(rawText);
-  const sha256 = createHash("sha256").update(rawText, "utf8").digest("hex");
+    const rawText = await readFile(filePath, "utf8");
+    const arrivals = parseStoreContent(rawText);
+    const sha256 = createHash("sha256").update(rawText, "utf8").digest("hex");
 
-  return {
-    filePath,
-    sha256,
-    recordCount: arrivals.length,
-    catalog: () => historianCatalog("local-ndjson"),
-    readPoint: (scenario, pointId, atMs) => readArrivalsAt(arrivals, scenario, pointId, atMs),
-  };
+    return {
+      filePath,
+      sha256,
+      recordCount: arrivals.length,
+      catalog: () => historianCatalog("local-ndjson"),
+      readPoint: (scenario, pointId, atMs) => readArrivalsAt(arrivals, scenario, pointId, atMs),
+    };
+  });
 }

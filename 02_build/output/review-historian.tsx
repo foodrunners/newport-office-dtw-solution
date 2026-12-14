@@ -8,6 +8,7 @@ import {
   historianMappings,
   historianPath,
   historianScenarios,
+  isValidHistorianRead,
   mappingByPoint,
   pointContext,
   SCENARIO_BASE_MS,
@@ -114,6 +115,7 @@ function DrillChart({
 }
 
 function saveSyntheticJson(scenario: string, read: HistorianRead) {
+  if (!isValidHistorianRead(read, read.current.pointId)) return;
   const anchor = document.createElement("a");
   anchor.href = URL.createObjectURL(
     new Blob([JSON.stringify(read, null, 2)], { type: "application/json" }),

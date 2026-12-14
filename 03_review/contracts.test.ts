@@ -1,0 +1,320 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("isValidHistorianRead fails closed on partial, malformed, mismatched or zero-leaking loopback payloads", async () => {
+  const { historianScenarios, isValidHistorianRead, readScenarioHistory } = await import(
+    "../02_build/output/historian.ts"
+  );
+  const recoveredAt = historianScenarios[0].checkpoints.find((c) => c.id === "recovered")?.at;
+  const gapRead = readScenarioHistory("recovery", "L08-IAQ.CO2");
+  const okRead = readScenarioHistory("recovery", "L08-IAQ.CO2", recoveredAt);
+
+  assert.equal(isValidHistorianRead(gapRead, "L08-IAQ.CO2"), true);
+  assert.equal(isValidHistorianRead(okRead, "L08-IAQ.CO2"), true);
+  assert.equal(isValidHistorianRead(okRead, "IAQ-NW.CO2"), false);
+
+  // Primitives, null, arrays, empty object
+  for (const bad of [null, undefined, "ok", 42, [], {}]) {
+    assert.equal(isValidHistorianRead(bad, "L08-IAQ.CO2"), false);
+  }
+
+  // Missing nested fields that would crash UI rendering
+  const withoutSummary = { ...okRead, summary: undefined };
+  const withoutArrivals = { ...okRead, arrivals: undefined };
+  assert.equal(isValidHistorianRead(withoutSummary, "L08-IAQ.CO2"), false);
+  assert.equal(isValidHistorianRead(withoutArrivals, "L08-IAQ.CO2"), false);
+
+  // Tampered provenance / schema
+  assert.equal(isValidHistorianRead({ ...okRead, provenance: "live-bms" }, "L08-IAQ.CO2"), false);
+  assert.equal(isValidHistorianRead({ ...okRead, schema: "wrong.v1" }, "L08-IAQ.CO2"), false);
+
+  // Missing/withheld state carrying numeric zero or accepted carrying null MUST fail closed
+  assert.equal(
+    isValidHistorianRead(
+      { ...gapRead, current: { ...gapRead.current, state: "missing", value: 0 } },
+      "L08-IAQ.CO2",
+    ),
+    false,
+  );
+  assert.equal(
+    isValidHistorianRead(
+      { ...okRead, current: { ...okRead.current, state: "accepted", value: null } },
+      "L08-IAQ.CO2",
+    ),
+    false,
+  );
+  assert.equal(
+    isValidHistorianRead(
+      {
+        ...gapRead,
+        series: [{ ...gapRead.series[0], state: "missing", value: 0 }],
+      },
+      "L08-IAQ.CO2",
+    ),
+    false,
+  );
+});
+
+test("isValidTransportEvaluation fails closed on malformed, mismatched or fake-ETA loopback payloads", async () => {
+  const { evaluateChangiScenario, isValidTransportEvaluation } = await import(
+    "../02_build/output/transport.ts"
+  );
+  const unconnected = evaluateChangiScenario("rail", "unconnected", "T3");
+  const rehearsal = evaluateChangiScenario("rail", "fictional-rehearsal-complete", "T4");
+  const cancelled = evaluateChangiScenario("rail", "rail-cancellation", "T3");
+  const roadMissing = evaluateChangiScenario("road", "road-missing-segment", "T1");
+
+  assert.equal(
+    isValidTransportEvaluation(unconnected, { mode: "rail", scenarioId: "unconnected", terminal: "T3" }),
+    true,
+  );
+  assert.equal(
+    isValidTransportEvaluation(rehearsal, {
+      mode: "rail",
+      scenarioId: "fictional-rehearsal-complete",
+      terminal: "T4",
+    }),
+    true,
+  );
+  assert.equal(
+    isValidTransportEvaluation(roadMissing, {
+      mode: "road",
+      scenarioId: "road-missing-segment",
+      terminal: "T1",
+    }),
+    true,
+  );
+
+  // Mismatched request/response identity
+  assert.equal(
+    isValidTransportEvaluation(unconnected, { mode: "road", scenarioId: "unconnected", terminal: "T3" }),
+    false,
+  );
+  assert.equal(
+    isValidTransportEvaluation(rehearsal, {
+      mode: "rail",
+      scenarioId: "fictional-rehearsal-complete",
+      terminal: "T3",
+    }),
+    false,
+  );
+
+  // Missing suppressionReasons or mismatched leg count would crash UI or hide required legs
+  assert.equal(isValidTransportEvaluation({ ...cancelled, suppressionReasons: undefined }), false);
+  assert.equal(isValidTransportEvaluation({ ...cancelled, legs: cancelled.legs.slice(0, 2) }), false);
+
+  // Honesty & safety guardrails
+  assert.equal(isValidTransportEvaluation({ ...unconnected, liveFeedConnected: true }), false);
+  assert.equal(isValidTransportEvaluation({ ...unconnected, isRealEta: true }), false);
+  assert.equal(isValidTransportEvaluation({ ...unconnected, isObservedPosition: true }), false);
+  assert.equal(isValidTransportEvaluation({ ...unconnected, isThroughTrain: true }), false);
+  assert.equal(isValidTransportEvaluation({ ...unconnected, qualifiedForOperationalUse: true }), false);
+  assert.equal(isValidTransportEvaluation({ ...unconnected, busExpansionDeferred: false }), false);
+  assert.equal(isValidTransportEvaluation({ ...rehearsal, liveEtaMinutes: 48 }), false);
+
+  // Suppressed gate leaking rehearsalMinutes or non-null duration on a cancelled leg MUST fail closed
+  assert.equal(isValidTransportEvaluation({ ...cancelled, rehearsalMinutes: 45 }), false);
+  assert.equal(
+    isValidTransportEvaluation({
+      ...cancelled,
+      legs: cancelled.legs.map((l) => (l.status === "cancelled" ? { ...l, durationMinutes: 0 } : l)),
+    }),
+    false,
+  );
+});
+
+test("isValidMaintenancePayload fails closed on non-objects, wrong provenance or write/dispatch flags", async () => {
+  const { isValidMaintenancePayload, maintenanceSummary } = await import(
+    "../02_build/output/investigation.ts"
+  );
+  const valid = maintenanceSummary();
+  assert.equal(isValidMaintenancePayload(valid), true);
+
+  for (const bad of [null, undefined, "ok", 123, [], {}]) {
+    assert.equal(isValidMaintenancePayload(bad), false);
+  }
+  assert.equal(isValidMaintenancePayload({ ...valid, provenance: "live-cmms" }), false);
+  assert.equal(isValidMaintenancePayload({ ...valid, readOnly: false }), false);
+  assert.equal(isValidMaintenancePayload({ ...valid, autoDispatch: true }), false);
+  assert.equal(isValidMaintenancePayload({ ...valid, acknowledgementEnabled: true }), false);
+  assert.equal(
+    isValidMaintenancePayload({
+      ...valid,
+      records: [{ ...valid.records[0], recordId: "WO-LIVE-001" }],
+    }),
+    false,
+  );
+});
+
+test("Green Mark and Changi export validators enforce all honesty, boundary, UTC and suppressed-total invariants", async () => {
+  const {
+    buildGreenMarkExport,
+    evaluateGreenMarkEvidence,
+    greenMarkIndicators,
+    greenMarkProbes,
+    validateGreenMarkExport,
+  } = await import("../02_build/output/green-mark.ts");
+  const {
+    buildChangiExport,
+    changiScenarios,
+    evaluateChangiScenario,
+    validateChangiExport,
+  } = await import("../02_build/output/transport.ts");
+
+  // Every Green Mark indicator x probe combination builds a valid honest readiness pack
+  for (const ind of greenMarkIndicators) {
+    for (const probe of greenMarkProbes) {
+      const pack = buildGreenMarkExport(evaluateGreenMarkEvidence(ind.id, probe.id));
+      const check = validateGreenMarkExport(pack);
+      assert.equal(check.valid, true, `${ind.id}/${probe.id} failed: ${check.errors.join("; ")}`);
+    }
+  }
+
+  const gmPack = buildGreenMarkExport(evaluateGreenMarkEvidence("iaq", "synthetic-rehearsal"));
+  assert.equal(
+    validateGreenMarkExport({
+      ...gmPack,
+      scopedCoverage: { ...gmPack.scopedCoverage, wholeBuildingValid: true as unknown as false },
+    }).valid,
+    false,
+  );
+  assert.equal(validateGreenMarkExport({ ...gmPack, exportedAtUtc: "2026-12-14 09:00" }).valid, false);
+  assert.equal(validateGreenMarkExport({ ...gmPack, metricChecks: [] }).valid, false);
+  assert.equal(validateGreenMarkExport({ ...gmPack, rejectionReasons: [] }).valid, false);
+
+  // Every Changi scenario builds a valid honest transport readiness pack
+  for (const s of changiScenarios) {
+    for (const mode of s.appliesTo) {
+      const pack = buildChangiExport(evaluateChangiScenario(mode, s.id, "T4"));
+      const check = validateChangiExport(pack);
+      assert.equal(check.valid, true, `${mode}/${s.id} failed: ${check.errors.join("; ")}`);
+    }
+  }
+
+  const cancelledPack = buildChangiExport(evaluateChangiScenario("rail", "rail-cancellation", "T3"));
+  assert.equal(
+    validateChangiExport({ ...cancelledPack, busExpansionDeferred: false as unknown as true }).valid,
+    false,
+  );
+  assert.equal(
+    validateChangiExport({ ...cancelledPack, exportedAtUtc: "not-canonical-utc" }).valid,
+    false,
+  );
+  assert.equal(
+    validateChangiExport({ ...cancelledPack, rehearsalMinutes: 42 }).valid,
+    false,
+  );
+  assert.equal(
+    validateChangiExport({ ...cancelledPack, legs: cancelledPack.legs.slice(0, 2) }).valid,
+    false,
+  );
+});
+
+test("Investigation, Cost, Point Schedule CSV, Simulation CSV and GeoJSON export contracts validate edge cases", async () => {
+  const { investigateScenario, validateInvestigationReport } = await import(
+    "../02_build/output/investigation.ts"
+  );
+  const { buildCostExport, validateCostExport } = await import("../02_build/output/cost.ts");
+  const { formatPointScheduleCsv, pointList } = await import("../02_build/output/services.ts");
+  const { cases, formatSimulationDayCsv, schedule, simulate, source } = await import(
+    "../02_build/output/simulation.ts"
+  );
+  const { register } = await import("../02_build/output/register.ts");
+  const { validateRegisterGeometry } = await import("../02_build/output/geometry-validation.ts");
+
+  // 1. Investigation report export validation across all 7 simulation scenarios
+  for (const scenario of Object.keys(cases) as (keyof typeof cases)[]) {
+    const report = investigateScenario(scenario, 660, "SE");
+    const check = validateInvestigationReport(report);
+    assert.equal(check.valid, true, `${scenario}: ${check.errors.join("; ")}`);
+  }
+  const fanReport = investigateScenario("fan", 660, "SE");
+  assert.equal(
+    validateInvestigationReport({ ...fanReport, liveAlarmState: true as unknown as false }).valid,
+    false,
+  );
+  assert.equal(
+    validateInvestigationReport({ ...fanReport, autoDispatch: true as unknown as false }).valid,
+    false,
+  );
+  assert.equal(
+    validateInvestigationReport({
+      ...fanReport,
+      acknowledgementEnabled: true as unknown as false,
+    }).valid,
+    false,
+  );
+  assert.equal(validateInvestigationReport({ ...fanReport, findings: [] }).valid, false);
+  assert.equal(
+    validateInvestigationReport({
+      ...fanReport,
+      findings: [
+        { ...fanReport.findings[0], independentOfAirflowArrows: false as unknown as true },
+      ],
+    }).valid,
+    false,
+  );
+
+  // 2. Cost draft export preserves schema { currency: "SGD", unit: "cents", status: "draft", rows }
+  const sampleRow = {
+    id: "draft-1",
+    asset: "L08-AHU",
+    kind: "OPEX" as const,
+    year: 2026,
+    cents: 125000,
+    description: "Filter inspection allowance",
+  };
+  const costPack = buildCostExport([sampleRow]);
+  assert.deepEqual(costPack, {
+    currency: "SGD",
+    unit: "cents",
+    status: "draft",
+    rows: [sampleRow],
+  });
+  assert.equal(validateCostExport(costPack).valid, true);
+  assert.equal(validateCostExport({ ...costPack, status: "approved" as unknown as "draft" }).valid, false);
+  assert.equal(validateCostExport({ ...costPack, currency: "USD" as unknown as "SGD" }).valid, false);
+  assert.equal(
+    validateCostExport({
+      ...costPack,
+      rows: [{ ...sampleRow, asset: "L99-FAKE" }],
+    }).valid,
+    false,
+  );
+
+  // 3. Proposed Point Schedule CSV matches exact 45-point contract with zero telemetry columns
+  const ptCsv = formatPointScheduleCsv();
+  const ptLines = ptCsv.split("\r\n");
+  assert.equal(ptLines.length, pointList().length + 1);
+  assert.equal(ptLines[0], '"id","device","scope","label","role","unit","state"');
+  for (const line of ptLines.slice(1)) {
+    assert.ok(line.endsWith(',"Proposed"'), `Expected Proposed state in CSV row: ${line}`);
+  }
+
+  // 4. Simulation Day CSV exports 193 x 45 rows and never encodes missing/inactive as 0 or null
+  const outageDay = simulate("outage");
+  const simCsv = formatSimulationDayCsv(outageDay);
+  const simLines = simCsv.split("\r\n");
+  assert.equal(simLines.length, outageDay.length * schedule.length + 1);
+  assert.equal(simLines[0], "source,scenario,seed,utc,sgt,point,role,unit,quality,value");
+  let missingRows = 0;
+  let inactiveRows = 0;
+  for (const line of simLines.slice(1)) {
+    assert.ok(line.startsWith(`"${source}","outage",`), `Unexpected prefix: ${line}`);
+    if (line.includes(',"missing",')) {
+      missingRows += 1;
+      assert.ok(line.endsWith(',"missing",""'), `Missing row must serialize blank value: ${line}`);
+    }
+    if (line.includes(',"inactive",')) {
+      inactiveRows += 1;
+      assert.ok(line.endsWith(',"inactive",""'), `Inactive row must serialize blank value: ${line}`);
+    }
+  }
+  assert.ok(missingRows > 0, "Outage CSV must contain missing rows");
+  assert.ok(inactiveRows > 0, "Outage CSV must contain inactive rows");
+
+  // 5. GeoJSON service register export contract
+  assert.equal(register.type, "FeatureCollection");
+  assert.equal(register.features.length, 41);
+  assert.equal(validateRegisterGeometry(register).passed, true);
+});

@@ -1,3 +1,4 @@
+import { parseCanonicalUtc } from "./observation.ts";
 import { source as simulationSource } from "./simulation.ts";
 import type { Layer, Zone } from "./services.ts";
 
@@ -717,6 +718,21 @@ export function validateGreenMarkExport(pack: GreenMarkReadinessExport): {
   }
   if (!indicatorById.has(pack.indicatorId)) {
     errors.push(`Unknown Green Mark indicator "${String(pack.indicatorId)}"`);
+  }
+  if (parseCanonicalUtc(pack.exportedAtUtc) === undefined) {
+    errors.push(`Non-canonical exportedAtUtc "${String(pack.exportedAtUtc)}"`);
+  }
+  if (pack.scopedCoverage?.wholeBuildingValid !== false) {
+    errors.push("Study export must keep scopedCoverage.wholeBuildingValid=false");
+  }
+  if (!Array.isArray(pack.metricChecks) || pack.metricChecks.length === 0) {
+    errors.push("Study export must list required metric checks");
+  }
+  if (!Array.isArray(pack.rejectionReasons) || pack.rejectionReasons.length === 0) {
+    errors.push("Study export must state explicit rejection or withholding reasons");
+  }
+  if (typeof pack.notice !== "string" || pack.notice.trim().length === 0) {
+    errors.push("Study export must carry an explicit non-certification notice");
   }
   return { valid: errors.length === 0, errors };
 }
