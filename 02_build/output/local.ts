@@ -9,7 +9,6 @@ import {
   type HistorianScenarioId,
 } from "./historian.ts";
 import { openHistorianStore, type OpenStoreOptions } from "./historian-store.ts";
-import { validateRegisterGeometry } from "./geometry-validation.ts";
 import {
   evaluateGreenMarkEvidence,
   greenMarkIndicators,
@@ -18,7 +17,7 @@ import {
   type GreenMarkIndicatorId,
   type GreenMarkProbeId,
 } from "./green-mark.ts";
-import { ifcCrosswalkSummary } from "./ifc-crosswalk.ts";
+import { buildBimGisSummary } from "./ifc-crosswalk.ts";
 import { maintenanceSummary } from "./investigation.ts";
 import { parseCanonicalUtc } from "./observation.ts";
 import { register } from "./register.ts";
@@ -54,7 +53,9 @@ function validateRawRequestTarget(
     const code = rawUrl.charCodeAt(i);
     if (code <= 0x1f || code === 0x7f) return "invalid-request-target";
   }
-  if (/%00/i.test(rawUrl)) return "invalid-request-target";
+  if (rawUrl.includes("#") || /%(?:0[0-9a-f]|1[0-9a-f]|7f)/i.test(rawUrl)) {
+    return "invalid-request-target";
+  }
 
   const qIndex = rawUrl.indexOf("?");
   const rawPath = qIndex === -1 ? rawUrl : rawUrl.slice(0, qIndex);
@@ -113,12 +114,7 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
   const page = html.replace("<head>", '<head><meta name="newport-local" content="v1">');
   const geo = JSON.stringify(register);
   const catalogJson = JSON.stringify(store.catalog());
-  const bimGisSummaryJson = JSON.stringify({
-    schema: "newport.bim-gis-summary.v1",
-    provenance: "synthetic-study",
-    geometry: validateRegisterGeometry(register),
-    ifcCrosswalk: ifcCrosswalkSummary(),
-  });
+  const bimGisSummaryJson = JSON.stringify(buildBimGisSummary());
   const maintenanceSummaryJson = JSON.stringify(maintenanceSummary());
   const greenMarkSummaryJson = JSON.stringify(greenMarkSummary());
   const changiSummaryJson = JSON.stringify(changiTransportSummary());
@@ -128,6 +124,7 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
     const rawUrl = req.url ?? "/";
     const isApiRequest = rawUrl.startsWith("/api/");
     res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Vary", "Origin, Sec-Fetch-Site");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
     res.setHeader("X-Frame-Options", "DENY");
@@ -154,162 +151,178 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
       send(status, undefined, undefined, extraHeaders);
     };
 
-    const secFetchSite = req.headers["sec-fetch-site"];
-    if (
-      req.headers.host !== host ||
-      (req.headers.origin !== undefined && req.headers.origin !== `http://${host}`) ||
-      (secFetchSite !== undefined && secFetchSite !== "same-origin" && secFetchSite !== "none")
-    ) {
-      sendError(403, "forbidden");
-      return;
-    }
-    if (req.method !== "GET" && req.method !== "HEAD") {
-      sendError(405, "method-not-allowed", { Allow: "GET, HEAD" });
-      return;
-    }
-
-    const targetError = validateRawRequestTarget(rawUrl);
-    if (targetError) {
-      sendError(targetError === "uri-too-long" ? 414 : 400, targetError);
-      return;
-    }
-    let url: URL;
     try {
-      url = new URL(rawUrl, `http://${host}`);
-      if (url.origin !== `http://${host}`) {
+      const secFetchSite = req.headers["sec-fetch-site"];
+      if (
+        req.headers.host !== host ||
+        (req.headers.origin !== undefined && req.headers.origin !== `http://${host}`) ||
+        (secFetchSite !== undefined && secFetchSite !== "same-origin" && secFetchSite !== "none")
+      ) {
+        sendError(403, "forbidden");
+        return;
+      }
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        sendError(405, "method-not-allowed", { Allow: "GET, HEAD" });
+        return;
+      }
+      const rawContentLength = req.headers["content-length"];
+      const hasTransferEncoding = req.headers["transfer-encoding"] !== undefined;
+      const nonZeroContentLength =
+        rawContentLength !== undefined &&
+        (Array.isArray(rawContentLength) || !/^0+$/.test(rawContentLength.trim()));
+      if (hasTransferEncoding || nonZeroContentLength) {
+        sendError(400, "unexpected-request-body");
+        return;
+      }
+
+      const targetError = validateRawRequestTarget(rawUrl);
+      if (targetError) {
+        sendError(targetError === "uri-too-long" ? 414 : 400, targetError);
+        return;
+      }
+      let url: URL;
+      try {
+        url = new URL(rawUrl, `http://${host}`);
+        if (url.origin !== `http://${host}`) {
+          sendError(400, "invalid-request-target");
+          return;
+        }
+      } catch {
         sendError(400, "invalid-request-target");
         return;
       }
+
+      const sendStaticApi = (contentType: string, body: string) => {
+        if (url.search !== "") {
+          send(400, "application/json; charset=utf-8", JSON.stringify({ error: "unexpected-parameter" }));
+          return;
+        }
+        send(200, contentType, body);
+      };
+
+      if (url.pathname === "/" || url.pathname === "/index.html") {
+        res.setHeader("Content-Security-Policy", DOC_CSP);
+        send(200, "text/html; charset=utf-8", page);
+      } else if (url.pathname === "/api/v1/services.geojson") {
+        sendStaticApi("application/geo+json; charset=utf-8", geo);
+      } else if (url.pathname === "/api/v1/bim-gis/summary") {
+        sendStaticApi("application/json; charset=utf-8", bimGisSummaryJson);
+      } else if (url.pathname === "/api/v1/investigation/maintenance") {
+        sendStaticApi("application/json; charset=utf-8", maintenanceSummaryJson);
+      } else if (url.pathname === "/api/v1/green-mark/summary") {
+        if (url.search === "") {
+          send(200, "application/json; charset=utf-8", greenMarkSummaryJson);
+        } else {
+          const paramError = validateQueryParams(
+            url.searchParams,
+            new Set(["indicator", "probe"]),
+          );
+          if (paramError) {
+            send(400, "application/json; charset=utf-8", JSON.stringify({ error: paramError }));
+            return;
+          }
+          const rawIndicator = url.searchParams.get("indicator") ?? "iaq";
+          const rawProbe = url.searchParams.get("probe") ?? "unconnected";
+          if (
+            !validGreenMarkIndicators.has(rawIndicator as GreenMarkIndicatorId) ||
+            !validGreenMarkProbes.has(rawProbe as GreenMarkProbeId)
+          ) {
+            send(
+              400,
+              "application/json; charset=utf-8",
+              JSON.stringify({ error: "invalid-green-mark-parameter" }),
+            );
+            return;
+          }
+          const payload = evaluateGreenMarkEvidence(
+            rawIndicator as GreenMarkIndicatorId,
+            rawProbe as GreenMarkProbeId,
+          );
+          send(200, "application/json; charset=utf-8", JSON.stringify(payload));
+        }
+      } else if (url.pathname === "/api/v1/transport/changi") {
+        if (url.search === "") {
+          send(200, "application/json; charset=utf-8", changiSummaryJson);
+        } else {
+          const paramError = validateQueryParams(
+            url.searchParams,
+            new Set(["mode", "scenario", "terminal"]),
+          );
+          if (paramError) {
+            send(400, "application/json; charset=utf-8", JSON.stringify({ error: paramError }));
+            return;
+          }
+          const rawMode = url.searchParams.get("mode") ?? "rail";
+          const rawScenario = url.searchParams.get("scenario") ?? "unconnected";
+          const rawTerminal = url.searchParams.get("terminal") ?? "T3";
+          const scenarioMeta = changiScenarioById.get(rawScenario as TransportScenarioId);
+          if (
+            !validChangiModes.has(rawMode as TransportMode) ||
+            !scenarioMeta ||
+            !validChangiTerminals.has(rawTerminal as ChangiTerminal)
+          ) {
+            send(
+              400,
+              "application/json; charset=utf-8",
+              JSON.stringify({ error: "invalid-transport-parameter" }),
+            );
+            return;
+          }
+          if (!scenarioMeta.appliesTo.includes(rawMode as TransportMode)) {
+            send(
+              400,
+              "application/json; charset=utf-8",
+              JSON.stringify({ error: "incompatible-mode-scenario" }),
+            );
+            return;
+          }
+          const payload = evaluateChangiScenario(
+            rawMode as TransportMode,
+            rawScenario as TransportScenarioId,
+            rawTerminal as ChangiTerminal,
+          );
+          send(200, "application/json; charset=utf-8", JSON.stringify(payload));
+        }
+      } else if (url.pathname === "/api/v1/historian/scenarios") {
+        sendStaticApi("application/json; charset=utf-8", catalogJson);
+      } else if (url.pathname === "/api/v1/historian/points") {
+        const paramError = validateQueryParams(
+          url.searchParams,
+          new Set(["scenario", "point", "at"]),
+        );
+        if (paramError) {
+          send(400, "application/json; charset=utf-8", JSON.stringify({ error: paramError }));
+          return;
+        }
+        const scenarioParam = url.searchParams.get("scenario");
+        const pointParam = url.searchParams.get("point");
+        if (!scenarioParam || !pointParam) {
+          send(400, "application/json; charset=utf-8", JSON.stringify({ error: "missing-scenario-or-point" }));
+          return;
+        }
+        if (!scenarioById.has(scenarioParam as HistorianScenarioId) || !mappingByPoint.has(pointParam)) {
+          send(404, "application/json; charset=utf-8", JSON.stringify({ error: "unknown-scenario-or-point" }));
+          return;
+        }
+        const atParam = parseClockParam(url.searchParams.get("at"));
+        if (atParam === null) {
+          send(400, "application/json; charset=utf-8", JSON.stringify({ error: "invalid-at-clock" }));
+          return;
+        }
+        const payload = store.readPoint(scenarioParam as HistorianScenarioId, pointParam, atParam);
+        send(200, "application/json; charset=utf-8", JSON.stringify(payload));
+      } else if (url.pathname.startsWith("/api/")) {
+        send(404, "application/json; charset=utf-8", JSON.stringify({ error: "not-found" }));
+      } else {
+        send(404);
+      }
     } catch {
-      sendError(400, "invalid-request-target");
-      return;
-    }
-
-    const sendStaticApi = (contentType: string, body: string) => {
-      if (url.search !== "") {
-        send(400, "application/json; charset=utf-8", JSON.stringify({ error: "unexpected-parameter" }));
-        return;
-      }
-      send(200, contentType, body);
-    };
-
-    if (url.pathname === "/" || url.pathname === "/index.html") {
-      res.setHeader("Content-Security-Policy", DOC_CSP);
-      send(200, "text/html; charset=utf-8", page);
-    } else if (url.pathname === "/api/v1/services.geojson") {
-      sendStaticApi("application/geo+json; charset=utf-8", geo);
-    } else if (url.pathname === "/api/v1/bim-gis/summary") {
-      sendStaticApi("application/json; charset=utf-8", bimGisSummaryJson);
-    } else if (url.pathname === "/api/v1/investigation/maintenance") {
-      sendStaticApi("application/json; charset=utf-8", maintenanceSummaryJson);
-    } else if (url.pathname === "/api/v1/green-mark/summary") {
-      if (url.search === "") {
-        send(200, "application/json; charset=utf-8", greenMarkSummaryJson);
-      } else {
-        const paramError = validateQueryParams(
-          url.searchParams,
-          new Set(["indicator", "probe"]),
-        );
-        if (paramError) {
-          send(400, "application/json; charset=utf-8", JSON.stringify({ error: paramError }));
-          return;
-        }
-        const rawIndicator = url.searchParams.get("indicator") ?? "iaq";
-        const rawProbe = url.searchParams.get("probe") ?? "unconnected";
-        if (
-          !validGreenMarkIndicators.has(rawIndicator as GreenMarkIndicatorId) ||
-          !validGreenMarkProbes.has(rawProbe as GreenMarkProbeId)
-        ) {
-          send(
-            400,
-            "application/json; charset=utf-8",
-            JSON.stringify({ error: "invalid-green-mark-parameter" }),
-          );
-          return;
-        }
-        const payload = evaluateGreenMarkEvidence(
-          rawIndicator as GreenMarkIndicatorId,
-          rawProbe as GreenMarkProbeId,
-        );
-        send(200, "application/json; charset=utf-8", JSON.stringify(payload));
-      }
-    } else if (url.pathname === "/api/v1/transport/changi") {
-      if (url.search === "") {
-        send(200, "application/json; charset=utf-8", changiSummaryJson);
-      } else {
-        const paramError = validateQueryParams(
-          url.searchParams,
-          new Set(["mode", "scenario", "terminal"]),
-        );
-        if (paramError) {
-          send(400, "application/json; charset=utf-8", JSON.stringify({ error: paramError }));
-          return;
-        }
-        const rawMode = url.searchParams.get("mode") ?? "rail";
-        const rawScenario = url.searchParams.get("scenario") ?? "unconnected";
-        const rawTerminal = url.searchParams.get("terminal") ?? "T3";
-        const scenarioMeta = changiScenarioById.get(rawScenario as TransportScenarioId);
-        if (
-          !validChangiModes.has(rawMode as TransportMode) ||
-          !scenarioMeta ||
-          !validChangiTerminals.has(rawTerminal as ChangiTerminal)
-        ) {
-          send(
-            400,
-            "application/json; charset=utf-8",
-            JSON.stringify({ error: "invalid-transport-parameter" }),
-          );
-          return;
-        }
-        if (!scenarioMeta.appliesTo.includes(rawMode as TransportMode)) {
-          send(
-            400,
-            "application/json; charset=utf-8",
-            JSON.stringify({ error: "incompatible-mode-scenario" }),
-          );
-          return;
-        }
-        const payload = evaluateChangiScenario(
-          rawMode as TransportMode,
-          rawScenario as TransportScenarioId,
-          rawTerminal as ChangiTerminal,
-        );
-        send(200, "application/json; charset=utf-8", JSON.stringify(payload));
-      }
-    } else if (url.pathname === "/api/v1/historian/scenarios") {
-      sendStaticApi("application/json; charset=utf-8", catalogJson);
-    } else if (url.pathname === "/api/v1/historian/points") {
-      const paramError = validateQueryParams(
-        url.searchParams,
-        new Set(["scenario", "point", "at"]),
-      );
-      if (paramError) {
-        send(400, "application/json; charset=utf-8", JSON.stringify({ error: paramError }));
-        return;
-      }
-      const scenarioParam = url.searchParams.get("scenario");
-      const pointParam = url.searchParams.get("point");
-      if (!scenarioParam || !pointParam) {
-        send(400, "application/json; charset=utf-8", JSON.stringify({ error: "missing-scenario-or-point" }));
-        return;
-      }
-      if (!scenarioById.has(scenarioParam as HistorianScenarioId) || !mappingByPoint.has(pointParam)) {
-        send(404, "application/json; charset=utf-8", JSON.stringify({ error: "unknown-scenario-or-point" }));
-        return;
-      }
-      const atParam = parseClockParam(url.searchParams.get("at"));
-      if (atParam === null) {
-        send(400, "application/json; charset=utf-8", JSON.stringify({ error: "invalid-at-clock" }));
-        return;
-      }
-      const payload = store.readPoint(scenarioParam as HistorianScenarioId, pointParam, atParam);
-      send(200, "application/json; charset=utf-8", JSON.stringify(payload));
-    } else if (url.pathname.startsWith("/api/")) {
-      send(404, "application/json; charset=utf-8", JSON.stringify({ error: "not-found" }));
-    } else {
-      send(404);
+      if (!res.headersSent) sendError(500, "internal-error");
     }
   });
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 15_000;
+  server.keepAliveTimeout = 5_000;
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();

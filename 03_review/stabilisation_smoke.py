@@ -456,6 +456,30 @@ with sync_playwright() as p:
         expect(lpage.locator(".register-head")).to_contain_text("Local API · study model")
         expect(lpage.locator(".device-record h1")).to_contain_text("AHU-S")
 
+        # Tampered /api/v1/bim-gis/summary (approvedPlacement=true) fails closed in Service Register and recovers via Retry
+        lpage.route(
+            "**/api/v1/bim-gis/summary",
+            lambda r: r.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "schema": "newport.bim-gis-summary.v1",
+                    "provenance": "synthetic-study",
+                    "geometry": {"passed": True},
+                    "ifcCrosswalk": {"approvedPlacement": True},
+                }),
+            ),
+        )
+        lpage.reload(wait_until="load")
+        bim_alert = lpage.locator('.reg-outage[role="alert"]')
+        expect(bim_alert).to_be_visible()
+        expect(bim_alert).to_contain_text("Register unavailable")
+        expect(lpage.locator(".device-index")).to_have_count(0)
+        lpage.unroute("**/api/v1/bim-gis/summary")
+        bim_alert.get_by_role("button", name="Retry").click()
+        expect(lpage.locator(".register-head")).to_contain_text("Local API · study model")
+        expect(lpage.locator(".device-record h1")).to_contain_text("AHU-S")
+
         # Malformed 200 JSON payloads fail closed across Historian, Transport and Investigation clients
         lpage.route(
             "**/api/v1/historian/points*",
@@ -499,9 +523,14 @@ with sync_playwright() as p:
             ),
         )
         lpage.goto(base_url + "#review/travel/rail/unconnected/T3", wait_until="load")
-        expect(lpage.locator('[role="alert"]')).to_be_visible()
+        trv_alert = lpage.locator('.trv-outage[role="alert"]')
+        expect(trv_alert).to_be_visible()
         expect(lpage.locator("body")).not_to_contain_text("Tampered")
+        expect(lpage.get_by_role("button", name="Export readiness JSON")).to_be_disabled()
         lpage.unroute("**/api/v1/transport/changi*")
+        trv_alert.get_by_role("button", name="Retry").click()
+        expect(lpage.locator(".trv-verdict")).to_be_visible()
+        expect(lpage.get_by_role("button", name="Export readiness JSON")).to_be_enabled()
 
         lpage.route(
             "**/api/v1/investigation/maintenance",
@@ -793,6 +822,47 @@ with sync_playwright() as p:
     qpage.goto(uri + "#site/device/UNKNOWN", wait_until="load")
     expect(qpage.locator("aside")).to_contain_text("UNKNOWN")
     expect(qpage.locator('aside a[href="#site"]')).to_be_visible()
+
+    # 8i. Service Register live search count + Clear search recovery, Historian drill-down non-hyphenated compare, and aria-pressed playback/toggle states
+    qpage.goto(uri + "#review/assets/VAV-SE", wait_until="load")
+    expect(qpage.locator('.device-search p.muted[aria-live="polite"]')).to_contain_text("41 of 41 devices")
+    qpage.get_by_label("Find equipment or point").fill("zz-nonexistent-query")
+    expect(qpage.locator('.device-search p.muted[aria-live="polite"]')).to_contain_text("0 of 41 devices")
+    qpage.get_by_role("button", name="Clear search").click()
+    expect(qpage.locator('.device-search p.muted[aria-live="polite"]')).to_contain_text("41 of 41 devices")
+
+    qpage.goto(uri + "#review/historian/recovery/L08-IAQ.CO2/late", wait_until="load")
+    expect(qpage.locator('[data-historian-compare="primary-missing"]')).to_contain_text("Comparison withheld (primary missing)")
+    expect(qpage.locator('[data-historian-compare="primary-missing"]')).not_to_contain_text("primary-missing")
+
+    qpage.goto(uri + "#systems/cooling/SE", wait_until="load")
+    fit_btn = qpage.locator("button.fit-route")
+    expect(fit_btn).to_have_attribute("aria-pressed", "false")
+    fit_btn.click()
+    expect(fit_btn).to_have_attribute("aria-pressed", "true")
+    air_btn = qpage.locator(".air-guide button")
+    expect(air_btn).to_have_attribute("aria-pressed", "false")
+    air_btn.click()
+    expect(air_btn).to_have_attribute("aria-pressed", "true")
+    air_btn.click()
+    expect(air_btn).to_have_attribute("aria-pressed", "false")
+
+    qpage.goto(uri + "#simulation/reference/SE/660/temp", wait_until="load")
+    sim_play = qpage.locator('.lab-actions button[aria-label="Play"]')
+    expect(sim_play).to_have_attribute("aria-pressed", "false")
+
+    qpage.goto(uri + "#building/8/cooling/SE", wait_until="load")
+    b_play = qpage.locator('.b-scrub button[aria-label="Play simulation"]')
+    expect(b_play).to_have_attribute("aria-pressed", "false")
+
+    qpage.goto(uri + "#building/mrt/EW15/EW14", wait_until="load")
+    train_btn = qpage.locator(".b-train button")
+    expect(train_btn).to_have_attribute("aria-pressed", "false")
+
+    qpage.goto(uri + "#site/1839626476", wait_until="load")
+    expect(qpage.locator(".mrt-demo button.primary")).to_have_attribute("aria-pressed", "false")
+    assert "mapped mrt lines" in (qpage.locator(".mrt-plot svg title").text_content() or "").lower()
+    expect(qpage.locator('.mrt-plot svg a[aria-current="page"]')).to_have_count(1)
 
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()

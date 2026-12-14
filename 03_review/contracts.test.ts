@@ -495,3 +495,54 @@ test("frameIndexForMinute and safeSeriesBounds prevent out-of-bounds crashes and
   assert.deepEqual(safeSeriesBounds([520, 740], 100), { lo: 500, hi: 800 });
   assert.deepEqual(safeSeriesBounds([24.2], 1), { lo: 24, hi: 25 });
 });
+
+test("buildBimGisSummary and isValidBimGisSummary validate loopback BIM/GIS summary and fail closed on tampering", async () => {
+  const { buildBimGisSummary, isValidBimGisSummary } = await import("../02_build/output/ifc-crosswalk.ts");
+  const summary = buildBimGisSummary();
+
+  assert.equal(summary.schema, "newport.bim-gis-summary.v1");
+  assert.equal(summary.provenance, "synthetic-study");
+  assert.equal(isValidBimGisSummary(summary), true);
+
+  for (const bad of [null, undefined, "ok", 123, [], {}]) {
+    assert.equal(isValidBimGisSummary(bad), false);
+  }
+  assert.equal(isValidBimGisSummary({ ...summary, schema: "newport.bim-gis-summary.v2" }), false);
+  assert.equal(isValidBimGisSummary({ ...summary, provenance: "surveyed-bim" }), false);
+  assert.equal(
+    isValidBimGisSummary({
+      ...summary,
+      geometry: { ...summary.geometry, passed: false },
+    }),
+    false,
+  );
+  assert.equal(
+    isValidBimGisSummary({
+      ...summary,
+      geometry: { ...summary.geometry, mappedCount: 41 },
+    }),
+    false,
+  );
+  assert.equal(
+    isValidBimGisSummary({
+      ...summary,
+      ifcCrosswalk: { ...summary.ifcCrosswalk, approvedPlacement: true },
+    }),
+    false,
+  );
+  assert.equal(
+    isValidBimGisSummary({
+      ...summary,
+      ifcCrosswalk: {
+        ...summary.ifcCrosswalk,
+        entries: [
+          {
+            ...summary.ifcCrosswalk.entries[0],
+            syntheticRef: "2O2Fr$t4X7Zf8NOew3FLOH",
+          },
+        ],
+      },
+    }),
+    false,
+  );
+});

@@ -16,6 +16,7 @@ import {
 } from "./historian";
 import { useHistorianReads } from "./historian-client";
 import type { Zone } from "./services";
+import { safeSeriesBounds } from "./trends";
 
 function defaultCheckpointFor(scenarioId: HistorianScenarioId): string {
   const meta = scenarioById.get(scenarioId) ?? historianScenarios[0];
@@ -37,10 +38,7 @@ function HistorianChart({
     .map((b) => b.value as number);
   const unit = primary.current.unit;
   const tick = unit === "ppm" || unit === "L/s" ? 50 : 1;
-  const minVal = nums.length ? Math.min(...nums) : 0;
-  const maxVal = nums.length ? Math.max(...nums) : tick;
-  const lo = Math.floor(minVal / tick) * tick;
-  const hi = Math.max(lo + tick, Math.ceil(maxVal / tick) * tick);
+  const { lo, hi } = safeSeriesBounds(nums, tick);
   const startMs = SCENARIO_BASE_MS;
   const endMs = SCENARIO_BASE_MS + 240_000;
   const x = (ms: number) => 46 + (296 * Math.max(0, Math.min(endMs - startMs, ms - startMs))) / (endMs - startMs);

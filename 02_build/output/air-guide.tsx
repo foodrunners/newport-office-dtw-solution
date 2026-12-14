@@ -29,7 +29,7 @@ export function AirGuide({ route, move }: { route: Trace; move: (phase: number) 
   const Icon = playing ? Pause : Play;
   return (
     <div className="air-guide">
-      <button type="button" onClick={() => setPlaying(!playing)}>
+      <button type="button" aria-pressed={playing} onClick={() => setPlaying(!playing)}>
         <Icon size={15} aria-hidden="true" />{playing ? "Pause" : "Play"} airflow
       </button>
       <div>

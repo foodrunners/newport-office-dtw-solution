@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Box, ChevronRight, Download, ExternalLink, Fan, Info, Layers, Network, Scan, Zap } from "lucide-react";
 import { assets } from "./assets";
+import { downloadTextFile } from "./local-clients";
 import { ServicePlan } from "./service-plan";
 import { deviceOn, formatPointScheduleCsv, layers, lines, pointList, trace, zones, type Device, type Layer, type Zone } from "./services";
 import { Viewer } from "./viewer";
@@ -13,12 +14,12 @@ const systems = {
 };
 const schedule = pointList();
 function exportSchedule() {
-  const csv = formatPointScheduleCsv(schedule);
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
-  a.download = "Newport-L08-proposed-points.csv";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  downloadTextFile(
+    "Newport-L08-proposed-points.csv",
+    formatPointScheduleCsv(schedule),
+    "text/csv;charset=utf-8",
+    true,
+  );
 }
 
 function Evidence({ layer }: {layer: Layer}) {
@@ -113,7 +114,7 @@ export function Systems({layerId, zoneId, deviceId, cutaway}: Selection) {
         <div className="service-legend">
           {kinds.map((kind) => <span key={kind}><i className={`key-${kind}`} style={{borderColor: lines[kind][1]}} />{lines[kind][0]}</span>)}
           {!cutaway && !fit && <span><i className="key-context" />Other zones</span>}
-          {!cutaway && <button type="button" className="secondary fit-route" onClick={()=>setFit(!fit)}><Scan size={15}/>{fit ? 'Full floor' : 'Fit route'}</button>}
+          {!cutaway && <button type="button" className="secondary fit-route" aria-pressed={fit} onClick={()=>setFit(!fit)}><Scan size={15}/>{fit ? 'Full floor' : 'Fit route'}</button>}
         </div>
         <div className="zone-links">
           {zones.map((z) => (

@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Download, ExternalLink, RefreshCw, Unplug } from "lucide-react";
 import {
-  buildGreenMarkExport,
   greenMarkIndicators,
   greenMarkProbes,
   resolveGreenMarkIndicator,
   resolveGreenMarkProbe,
-  validateGreenMarkExport,
-  type GreenMarkEvaluation,
   type GreenMarkIndicatorId,
   type GreenMarkProbeId,
 } from "./green-mark";
-import { useGreenMarkEvaluation } from "./local-clients";
+import {
+  downloadGreenMarkReadinessPack as downloadReadinessPack,
+  useGreenMarkEvaluation,
+} from "./local-clients";
 import "./green.css";
 
 export const layers = [
@@ -41,18 +41,6 @@ export const layers = [
 
 function idForName(metric: string): GreenMarkIndicatorId {
   return greenMarkIndicators.find((i) => i.name === metric)?.id ?? "iaq";
-}
-
-function downloadReadinessPack(evaluation: GreenMarkEvaluation) {
-  const pack = buildGreenMarkExport(evaluation, new Date().toISOString());
-  if (!validateGreenMarkExport(pack).valid) return;
-  const anchor = document.createElement("a");
-  anchor.href = URL.createObjectURL(
-    new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" }),
-  );
-  anchor.download = `newport-green-mark-${evaluation.indicator.id}-${evaluation.probeId}.json`;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(anchor.href), 1500);
 }
 
 export function Green({ selected, probe }: { selected?: string; probe?: string }) {

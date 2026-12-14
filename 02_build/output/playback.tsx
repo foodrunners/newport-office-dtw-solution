@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Download, Info, Pause, Play } from "lucide-react";
+import { downloadTextFile } from "./local-clients";
 import { Underlay } from "./service-plan";
 import {
   cases,
@@ -33,13 +34,13 @@ import {
 const centres = { NW: [-38, -12], NE: [-8, -17], SW: [-41, 17], SE: [-9, 16] };
 
 function exportDay(day: Frame[]) {
-  const a = document.createElement("a");
-  a.download = `Newport-L08-simulation-${day[0].scenario}.csv`;
-  a.href = URL.createObjectURL(
-    new Blob(["\uFEFF", formatSimulationDayCsv(day)], { type: "text/csv;charset=utf-8" }),
+  if (!day.length) return;
+  downloadTextFile(
+    `Newport-L08-simulation-${day[0].scenario}.csv`,
+    formatSimulationDayCsv(day),
+    "text/csv;charset=utf-8",
+    true,
   );
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 function Floor({
@@ -396,6 +397,7 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
           <button
             type="button"
             aria-label={playing ? "Pause" : "Play"}
+            aria-pressed={playing}
             onClick={() => {
               if (minute === end) setMinute(start);
               setPlaying(!playing);

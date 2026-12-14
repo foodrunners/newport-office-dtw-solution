@@ -1,8 +1,10 @@
+import { validateRegisterGeometry, type GeometryValidationReport } from "./geometry-validation.ts";
 import { register } from "./register.ts";
 
 // Small reviewable synthetic IFC identity/property crosswalk.
 // Never invents real 22-char IFC GlobalIds, complete IFC support, or approved positions.
 export const IFC_CROSSWALK_SCHEMA = "newport.ifc-crosswalk.v1";
+export const BIM_GIS_SUMMARY_SCHEMA = "newport.bim-gis-summary.v1";
 
 export type SyntheticIfcEntry = Readonly<{
   deviceId: string;
@@ -219,4 +221,92 @@ export function ifcCrosswalkSummary(entries: readonly SyntheticIfcEntry[] = defa
     totalDevices: resolutions.length,
     entries,
   };
+}
+
+export type BimGisSummary = Readonly<{
+  schema: typeof BIM_GIS_SUMMARY_SCHEMA;
+  provenance: "synthetic-study";
+  geometry: GeometryValidationReport;
+  ifcCrosswalk: ReturnType<typeof ifcCrosswalkSummary>;
+}>;
+
+export function buildBimGisSummary(): BimGisSummary {
+  return {
+    schema: BIM_GIS_SUMMARY_SCHEMA,
+    provenance: "synthetic-study",
+    geometry: validateRegisterGeometry(register),
+    ifcCrosswalk: ifcCrosswalkSummary(),
+  };
+}
+
+function isSyntheticIfcEntry(raw: unknown): raw is SyntheticIfcEntry {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const r = raw as Record<string, unknown>;
+  return (
+    typeof r.deviceId === "string" &&
+    typeof r.ifcClass === "string" &&
+    r.ifcClass.length > 0 &&
+    typeof r.syntheticRef === "string" &&
+    typeof r.modelRevision === "string" &&
+    r.modelRevision.length > 0 &&
+    r.provenance === "synthetic-study" &&
+    r.approvedPlacement === false &&
+    typeof r.propertySet === "string" &&
+    r.propertySet.length > 0 &&
+    Array.isArray(r.expectedProperties) &&
+    r.expectedProperties.every((p) => typeof p === "string" && p.length > 0)
+  );
+}
+
+export function isValidBimGisSummary(raw: unknown): raw is BimGisSummary {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const obj = raw as Record<string, unknown>;
+  if (obj.schema !== BIM_GIS_SUMMARY_SCHEMA || obj.provenance !== "synthetic-study") {
+    return false;
+  }
+  const expectedGeo = validateRegisterGeometry(register);
+  const geo = obj.geometry;
+  if (!geo || typeof geo !== "object" || Array.isArray(geo)) return false;
+  const g = geo as Record<string, unknown>;
+  if (
+    g.passed !== true ||
+    g.floor !== expectedGeo.floor ||
+    g.axes !== expectedGeo.axes ||
+    g.mappedCount !== expectedGeo.mappedCount ||
+    g.unmappedCount !== expectedGeo.unmappedCount ||
+    !Array.isArray(g.origin) ||
+    g.origin.length !== 2 ||
+    g.origin[0] !== expectedGeo.origin[0] ||
+    g.origin[1] !== expectedGeo.origin[1] ||
+    !Array.isArray(g.issues) ||
+    g.issues.length !== 0 ||
+    !Array.isArray(g.unmappedIds) ||
+    g.unmappedIds.length !== expectedGeo.unmappedIds.length ||
+    !g.unmappedIds.every((id, i) => id === expectedGeo.unmappedIds[i])
+  ) {
+    return false;
+  }
+
+  const xwalk = obj.ifcCrosswalk;
+  if (!xwalk || typeof xwalk !== "object" || Array.isArray(xwalk)) return false;
+  const x = xwalk as Record<string, unknown>;
+  if (
+    x.schema !== IFC_CROSSWALK_SCHEMA ||
+    x.provenance !== "synthetic-study" ||
+    x.approvedPlacement !== false ||
+    x.valid !== true ||
+    !Array.isArray(x.entries) ||
+    !x.entries.every(isSyntheticIfcEntry)
+  ) {
+    return false;
+  }
+  const entries = x.entries as SyntheticIfcEntry[];
+  const expectedCrosswalk = ifcCrosswalkSummary(entries);
+  return (
+    expectedCrosswalk.valid &&
+    x.mappedCount === expectedCrosswalk.mappedCount &&
+    x.absentCount === expectedCrosswalk.absentCount &&
+    x.conflictCount === expectedCrosswalk.conflictCount &&
+    x.totalDevices === expectedCrosswalk.totalDevices
+  );
 }

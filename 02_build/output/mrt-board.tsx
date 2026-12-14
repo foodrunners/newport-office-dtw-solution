@@ -30,6 +30,7 @@ function Departures({ code, way, now }: Choice & { now: number }) {
   const [busy, setBusy] = useState(false);
   const job = useRef<Worker | null>(null);
   const timer = useRef<number | null>(null);
+  const mounted = useRef(true);
   const stopJob = useCallback(() => {
     if (timer.current !== null) {
       window.clearTimeout(timer.current);
@@ -38,7 +39,13 @@ function Departures({ code, way, now }: Choice & { now: number }) {
     job.current?.terminate();
     job.current = null;
   }, []);
-  useEffect(() => () => stopJob(), [stopJob]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      stopJob();
+    };
+  }, [stopJob]);
   async function read(file: File) {
     stopJob();
     setError("");
@@ -88,11 +95,13 @@ function Departures({ code, way, now }: Choice & { now: number }) {
         if (done()) setError("The schedule reader could not run. Try a current browser.");
       };
       const buffer = await file.arrayBuffer();
-      if (job.current === worker) worker.postMessage(buffer, [buffer]);
+      if (mounted.current && job.current === worker) worker.postMessage(buffer, [buffer]);
     } catch {
       stopJob();
-      setBusy(false);
-      setError("Could not read this file.");
+      if (mounted.current) {
+        setBusy(false);
+        setError("Could not read this file.");
+      }
     }
   }
   const departures = feed ? upcoming(feed, now, code, way) : [];
@@ -100,7 +109,7 @@ function Departures({ code, way, now }: Choice & { now: number }) {
     <section className="mrt-import">
       <h2>
         {feed ? "Scheduled departures" : "Next trains"}{" "}
-        <span>{feed ? "Local GTFS" : "No timetable loaded"}</span>
+        <span aria-live="polite">{feed ? "Local GTFS" : "No timetable loaded"}</span>
       </h2>
       {feed ? (
         <>
@@ -354,6 +363,7 @@ function RailScene({ code, way, children }: Choice & { children: ReactNode }) {
           viewBox="-155 -513 747 666"
           aria-label="Newport, mapped MRT lines, station stops and selected entrances"
         >
+          <title>Newport, mapped MRT lines, station stops and selected entrances</title>
           {children}
           {codes.map((c) => (
             <g key={c} opacity={c === code ? 1 : 0.54}>
@@ -386,7 +396,11 @@ function RailScene({ code, way, children }: Choice & { children: ReactNode }) {
             const sign = c === "CC32" ? 1 : -1;
             return (
               <g key={c}>
-                <a href={path(c)} aria-label={`Show ${st.name} timetable`}>
+                <a
+                  href={path(c)}
+                  aria-label={`Show ${st.name} timetable`}
+                  aria-current={c === code ? "page" : undefined}
+                >
                   <g transform={`translate(${p})`}>
                     <rect x="-44" y={sign === 1 ? -15 : -83} width="88" height="98" fill="transparent" />{" "}
                     <path stroke="#173745" strokeWidth="2" d={`M0,0v${50 * sign}`} />
@@ -486,6 +500,7 @@ function RailScene({ code, way, children }: Choice & { children: ReactNode }) {
           <button
             className="primary"
             type="button"
+            aria-pressed={playing}
             onClick={() => {
               if (elapsed >= 12) setElapsed(0);
               setPlaying(!playing);

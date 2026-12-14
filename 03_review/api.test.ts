@@ -473,3 +473,82 @@ test("loopback rejects oversized URIs, dot-segment/encoded traversal, malformed 
   assert.match(notAllowed.headers.get("content-type") ?? "", /^application\/json/);
   assert.deepEqual(await notAllowed.json(), { error: "method-not-allowed" });
 });
+
+test("local server rejects fragments, encoded control chars, read-only request bodies, and configures loopback timeouts + Vary", async (t) => {
+  const http = await import("node:http");
+  const { start } = await import("../02_build/output/local.ts");
+  const { server, url } = await start("<!doctype html><head></head><body>ok</body>");
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+
+  // Explicit tight loopback timeouts prevent slowloris / lingering sockets
+  assert.ok(server.headersTimeout > 0 && server.headersTimeout <= 15_000);
+  assert.ok(server.requestTimeout > 0 && server.requestTimeout <= 20_000);
+  assert.ok(server.keepAliveTimeout > 0 && server.keepAliveTimeout <= 10_000);
+
+  const parsed = new URL(url);
+  const rawReq = (
+    path: string,
+    headers: Record<string, string> = {},
+    body?: string,
+  ): Promise<{ status: number; body: string; vary: string | undefined; contentType: string | undefined }> =>
+    new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          host: "127.0.0.1",
+          port: Number(parsed.port),
+          method: "GET",
+          path,
+          headers: { Host: parsed.host, ...headers },
+        },
+        (res) => {
+          let text = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk) => {
+            text += chunk;
+          });
+          res.on("end", () =>
+            resolve({
+              status: res.statusCode ?? 0,
+              body: text,
+              vary: typeof res.headers.vary === "string" ? res.headers.vary : undefined,
+              contentType: res.headers["content-type"],
+            }),
+          );
+        },
+      );
+      req.on("error", reject);
+      if (body !== undefined) req.write(body);
+      req.end();
+    });
+
+  // Fragment (#) and percent-encoded control chars (%0d, %0a, %09, %1f, %7f) fail closed with 400
+  for (const badPath of [
+    "/api/v1/services.geojson#?evil=1",
+    "/api/v1/bim-gis/summary#frag",
+    "/api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2%0d%0aX-Test:1",
+    "/api/v1/green-mark/summary?indicator=iaq%09&probe=unconnected",
+    "/api/v1/services.geojson?x=%7f",
+  ]) {
+    const res = await rawReq(badPath);
+    assert.equal(res.status, 400, `Expected 400 for ${badPath}, got ${res.status}`);
+    assert.match(res.contentType ?? "", /^application\/json/);
+    assert.deepEqual(JSON.parse(res.body), { error: "invalid-request-target" });
+  }
+
+  // Non-empty Content-Length or Transfer-Encoding on read-only GET fails closed; Content-Length: 0 stays valid
+  const withBody = await rawReq("/api/v1/services.geojson", { "Content-Length": "5" }, "hello");
+  assert.equal(withBody.status, 400);
+  assert.deepEqual(JSON.parse(withBody.body), { error: "unexpected-request-body" });
+
+  const withChunked = await rawReq("/api/v1/services.geojson", { "Transfer-Encoding": "chunked" }, "");
+  assert.equal(withChunked.status, 400);
+  assert.deepEqual(JSON.parse(withChunked.body), { error: "unexpected-request-body" });
+
+  const zeroLen = await rawReq("/api/v1/services.geojson", { "Content-Length": "0" });
+  assert.equal(zeroLen.status, 200);
+  assert.match(zeroLen.vary ?? "", /Origin/i);
+  assert.match(zeroLen.vary ?? "", /Sec-Fetch-Site/i);
+});

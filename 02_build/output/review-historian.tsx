@@ -19,7 +19,9 @@ import {
   type HistorianScenarioId,
 } from "./historian";
 import { useHistorianReads } from "./historian-client";
+import { downloadTextFile } from "./local-clients";
 import type { Selection } from "./review";
+import { safeSeriesBounds } from "./trends";
 
 function resolveScenario(raw?: string): HistorianScenarioId {
   return raw && scenarioById.has(raw as HistorianScenarioId) ? (raw as HistorianScenarioId) : "recovery";
@@ -50,8 +52,7 @@ function DrillChart({
     .map((b) => b.value as number);
   const unit = primary.current.unit;
   const tick = unit === "ppm" || unit === "L/s" ? 50 : 1;
-  const lo = Math.floor((values.length ? Math.min(...values) : 0) / tick) * tick;
-  const hi = Math.max(lo + tick, Math.ceil((values.length ? Math.max(...values) : tick) / tick) * tick);
+  const { lo, hi } = safeSeriesBounds(values, tick);
   const startMs = SCENARIO_BASE_MS;
   const endMs = SCENARIO_BASE_MS + 240_000;
   const x = (ms: number) => 56 + (520 * Math.max(0, Math.min(endMs - startMs, ms - startMs))) / (endMs - startMs);
@@ -117,13 +118,11 @@ function DrillChart({
 
 function saveSyntheticJson(scenario: string, read: HistorianRead) {
   if (!isValidHistorianRead(read, read.current.pointId)) return;
-  const anchor = document.createElement("a");
-  anchor.href = URL.createObjectURL(
-    new Blob([JSON.stringify(read, null, 2)], { type: "application/json" }),
+  downloadTextFile(
+    `newport-historian-${scenario}-${read.current.pointId}.json`,
+    JSON.stringify(read, null, 2),
+    "application/json",
   );
-  anchor.download = `newport-historian-${scenario}-${read.current.pointId}.json`;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
 }
 
 export function HistorianDrilldown({ selected, zone, layer }: Selection) {
@@ -266,7 +265,9 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
           </div>
         </div>
       ) : loading || !primary ? (
-        <p>Loading synthetic historian record…</p>
+        <p className="muted" aria-live="polite">
+          Loading synthetic historian record…
+        </p>
       ) : (
         <>
           <div className="hist-drill-summary">
@@ -296,7 +297,7 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
                     ? `${cmp.delta > 0 ? "+" : ""}${formatValue(cmp.delta, cmp.unit)}`
                     : cmp.reason === "incompatible-units"
                       ? "Incompatible units"
-                      : "Comparison withheld"}
+                      : `Comparison withheld (${cmp.reason.replaceAll("-", " ")})`}
                 </strong>
                 <p>
                   {primary.current.pointId} vs {peer.current.pointId} ({peer.current.scope || "—"})
@@ -364,17 +365,23 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
           <details className="hist-arrivals">
             <summary>Ingress arrival order ({primary.arrivals.length} records received by {formatSgt(primary.evaluatedAt)})</summary>
             <ol>
-              {primary.arrivals.map((a) => (
-                <li
-                  key={`${a.receivedAt}-${a.observedAt ?? "none"}-${a.revision ?? 0}-${a.outcome}-${a.quality ?? "none"}-${a.reason ?? "ok"}`}
-                >
-                  Received <code>{new Date(a.receivedAt).toISOString()}</code> → Observed{" "}
-                  <code>{a.observedAt ?? "—"}</code> · outcome <b>{a.outcome}</b>
-                  {a.quality ? ` (${a.quality})` : ""}
-                  {a.revision ? ` · rev ${a.revision}` : ""}
-                  {a.reason ? ` · ${a.reason}` : ""}
-                </li>
-              ))}
+              {(() => {
+                const seen = new Map<string, number>();
+                return primary.arrivals.map((a) => {
+                  const base = `${a.receivedAt}-${a.observedAt ?? "none"}-${a.revision ?? 0}-${a.outcome}-${a.quality ?? "none"}-${a.reason ?? "ok"}`;
+                  const count = (seen.get(base) ?? 0) + 1;
+                  seen.set(base, count);
+                  return (
+                    <li key={`${base}-${count}`}>
+                      Received <code>{new Date(a.receivedAt).toISOString()}</code> → Observed{" "}
+                      <code>{a.observedAt ?? "—"}</code> · outcome <b>{a.outcome}</b>
+                      {a.quality ? ` (${a.quality})` : ""}
+                      {a.revision ? ` · rev ${a.revision}` : ""}
+                      {a.reason ? ` · ${a.reason}` : ""}
+                    </li>
+                  );
+                });
+              })()}
             </ol>
           </details>
 

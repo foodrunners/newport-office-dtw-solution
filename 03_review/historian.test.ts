@@ -377,3 +377,51 @@ test("evaluatePointHistory and historian store fail closed on out-of-range canon
     /Corrupt historian store/,
   );
 });
+
+test("historian store rejects Windows reserved names, non-regular targets, oversized files and symlink escapes", async (t) => {
+  const { mkdir, mkdtemp, rm, symlink, writeFile } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { openHistorianStore } = await import("../02_build/output/historian-store.ts");
+
+  const localRoot = resolve(process.cwd(), ".local");
+  const dir = await mkdtemp(resolve(localRoot, "hist-hardening-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  // Windows reserved device names must be rejected even with .ndjson extension
+  for (const reserved of ["CON.ndjson", "nul.ndjson", "PRN.ndjson", "AUX.ndjson", "COM1.ndjson", "LPT1.ndjson"]) {
+    await assert.rejects(
+      () => openHistorianStore({ dir, filename: reserved }),
+      /reserved|filename/i,
+      `Expected rejection for reserved filename ${reserved}`,
+    );
+  }
+
+  // Directory occupying the target filename must fail closed (even on rebuild)
+  await mkdir(resolve(dir, "occupied.ndjson"));
+  await assert.rejects(
+    () => openHistorianStore({ dir, filename: "occupied.ndjson" }),
+    /regular file|symlink/i,
+  );
+  await assert.rejects(
+    () => openHistorianStore({ dir, filename: "occupied.ndjson", rebuild: true }),
+    /regular file|symlink/i,
+  );
+
+  // Oversized store file (> 4 MiB) must fail closed before reading
+  const hugePath = resolve(dir, "oversized.ndjson");
+  await writeFile(hugePath, Buffer.alloc(4 * 1024 * 1024 + 64, 0x20));
+  await assert.rejects(
+    () => openHistorianStore({ dir, filename: "oversized.ndjson" }),
+    /exceeds|oversized|size/i,
+  );
+
+  // Directory junction / symlink pointing outside .local/ must fail closed via realpath check
+  const escapeLink = resolve(dir, "escape-link");
+  await symlink(resolve(process.cwd(), "02_build"), escapeLink, "junction");
+  await assert.rejects(
+    () => openHistorianStore({ dir: escapeLink, filename: "synthetic-v1.ndjson" }),
+    /disposable \.local|symlink/i,
+  );
+});

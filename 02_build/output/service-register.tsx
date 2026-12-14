@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import { validateRegisterGeometry } from "./geometry-validation";
 import { mappingByPoint } from "./historian";
-import { isLocalHistorianMode } from "./historian-client";
 import {
   defaultIfcCrosswalk,
   resolveIfcCrosswalk,
   syntheticConflictEntries,
 } from "./ifc-crosswalk";
-import { register, searchRegister } from "./register";
+import { downloadTextFile, useServiceRegister } from "./local-clients";
+import { searchRegister, type register } from "./register";
 import type { Selection } from "./review";
 import { zones } from "./services";
 
@@ -16,56 +16,24 @@ const systems = { cooling: "Cooling", power: "Electrical", bms: "BMS" };
 const metrics = { cooling: "temp", power: "power", bms: "co2" } as const;
 
 function save(model: typeof register) {
-  const anchor = document.createElement("a");
-  anchor.href = URL.createObjectURL(
-    new Blob([JSON.stringify(model)], { type: "application/geo+json" }),
+  if (!validateRegisterGeometry(model).passed) return;
+  downloadTextFile(
+    "newport-l08-proposed.geojson",
+    JSON.stringify(model),
+    "application/geo+json",
   );
-  anchor.download = "newport-l08-proposed.geojson";
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
 }
 
 export function Register({ selected, zone, layer }: Selection) {
-  const local = isLocalHistorianMode();
-  const [model, setModel] = useState<typeof register | null>(local ? null : register);
-  const [failed, setFailed] = useState(false);
+  const { mode, failed, model, summary, retry } = useServiceRegister();
+  const local = mode === "local-api";
   const [query, setQuery] = useState("");
   const [conflictProbe, setConflictProbe] = useState(false);
 
-  useEffect(() => {
-    if (!local || failed) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    let active = true;
-    fetch("/api/v1/services.geojson", {
-      signal: controller.signal,
-      redirect: "error",
-      cache: "no-store",
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Register request failed");
-        const next = await response.json();
-        // This version is bound to the exact geometry and ID set in the portable model.
-        if (JSON.stringify(next) !== JSON.stringify(register)) {
-          throw new Error("Different model revision");
-        }
-        if (active) setModel(next);
-      })
-      .catch(() => {
-        if (active) {
-          setModel(null);
-          setFailed(true);
-        }
-      })
-      .finally(() => clearTimeout(timer));
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [local, failed]);
-
-  const geometry = useMemo(() => (model ? validateRegisterGeometry(model) : null), [model]);
+  const geometry = useMemo(
+    () => (summary ? summary.geometry : model ? validateRegisterGeometry(model) : null),
+    [model, summary],
+  );
 
   if (failed) {
     return (
@@ -73,12 +41,12 @@ export function Register({ selected, zone, layer }: Selection) {
         <div>
           <h1>Register unavailable</h1>
           <p>
-            The local service register API (<code>/api/v1/services.geojson</code>) did not return
-            the matching model revision. No stale fallback has been shown. Check the local server
-            and rebuild if the model changed.
+            The local service register API (<code>/api/v1/services.geojson</code> and{" "}
+            <code>/api/v1/bim-gis/summary</code>) did not return a verified matching study revision.
+            No stale fallback has been shown. Check the local server and rebuild if the model changed.
           </p>
         </div>
-        <button className="secondary" type="button" onClick={() => setFailed(false)}>
+        <button className="secondary" type="button" onClick={retry}>
           Retry
         </button>
       </div>
@@ -88,7 +56,9 @@ export function Register({ selected, zone, layer }: Selection) {
     return (
       <section className="device-record">
         <h1>Level 8 service register</h1>
-        <p>Checking the local service register…</p>
+        <p className="muted" aria-live="polite">
+          Checking the local service register…
+        </p>
       </section>
     );
   }
@@ -140,7 +110,7 @@ export function Register({ selected, zone, layer }: Selection) {
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <p className="muted">
+          <p className="muted" aria-live="polite">
             {matches.length} of {model.features.length} devices · search by point ID, device or
             function
           </p>
@@ -158,7 +128,16 @@ export function Register({ selected, zone, layer }: Selection) {
                 </small>
               </a>
             ))}
-            {!matches.length && <p>No match. Try a device, function, zone or point ID.</p>}
+            {!matches.length && (
+              <div>
+                <p>No match. Try a device, function, zone or point ID.</p>
+                {query.trim() && (
+                  <button type="button" className="secondary" onClick={() => setQuery("")}>
+                    Clear search
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </section>
         {current && p ? (

@@ -108,6 +108,7 @@ export function TrainPlayer({
     <div className="b-train">
       <button
         type="button"
+        aria-pressed={playing}
         onClick={() => {
           if (!playing) origin.current = performance.now() - (t >= 12 ? 0 : t * 1000);
           if (t >= 12) setTime(0);

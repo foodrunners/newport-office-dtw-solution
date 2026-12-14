@@ -7,7 +7,7 @@ import {
   validateInvestigationReport,
   type InvestigationReport,
 } from "./investigation";
-import { useMaintenanceHistory } from "./local-clients";
+import { downloadTextFile, useMaintenanceHistory } from "./local-clients";
 import type { Selection } from "./review";
 import { zones, type Zone } from "./services";
 import { cases, clock, type Scenario } from "./simulation";
@@ -28,13 +28,11 @@ function formatUtcDay(iso: string): string {
 
 function exportInvestigation(report: InvestigationReport) {
   if (!validateInvestigationReport(report).valid) return;
-  const anchor = document.createElement("a");
-  anchor.href = URL.createObjectURL(
-    new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
+  downloadTextFile(
+    `newport-investigation-${report.scenario}-${report.focusZone}-${report.minute}.json`,
+    JSON.stringify(report, null, 2),
+    "application/json",
   );
-  anchor.download = `newport-investigation-${report.scenario}-${report.focusZone}-${report.minute}.json`;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(anchor.href), 1500);
 }
 
 export function InvestigationDrilldown({ selected, zone, layer }: Selection) {

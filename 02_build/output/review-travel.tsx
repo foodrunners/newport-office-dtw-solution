@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowUpRight, Download, RefreshCw } from "lucide-react";
-import { isLocalHistorianMode } from "./historian-client";
+import { downloadTextFile, useChangiEvaluation } from "./local-clients";
 import {
   CHANGI_TERMINALS,
   TRANSPORT_MODALITIES,
   buildChangiExport,
   changiScenarios,
-  evaluateChangiScenario,
-  isValidTransportEvaluation,
   resolveChangiTerminal,
   resolveTransportMode,
   resolveTransportScenario,
@@ -23,13 +21,11 @@ import {
 function downloadChangiPack(evaluation: TransportEvaluation) {
   const pack = buildChangiExport(evaluation, new Date().toISOString());
   if (!validateChangiExport(pack).valid) return;
-  const anchor = document.createElement("a");
-  anchor.href = URL.createObjectURL(
-    new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" }),
+  downloadTextFile(
+    `newport-changi-${evaluation.mode}-${evaluation.scenarioId}-${evaluation.terminal}.json`,
+    JSON.stringify(pack, null, 2),
+    "application/json",
   );
-  anchor.download = `newport-changi-${evaluation.mode}-${evaluation.scenarioId}-${evaluation.terminal}.json`;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(anchor.href), 1500);
 }
 
 function durationCell(leg: LegGateResult): string {
@@ -81,73 +77,14 @@ export function TravelGate({
     setTerminal(next.terminal);
   }, [selected, zone, layer]);
 
-  const localApi = isLocalHistorianMode();
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<{
-    loading: boolean;
-    failed: boolean;
-    evaluation: TransportEvaluation | null;
-    attempt: number;
-  }>(() =>
-    localApi
-      ? { loading: true, failed: false, evaluation: null, attempt: 0 }
-      : {
-          loading: false,
-          failed: false,
-          evaluation: evaluateChangiScenario(
-            initial.mode,
-            initial.scenarioId,
-            initial.terminal,
-          ),
-          attempt: 0,
-        },
-  );
-
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
-
-  useEffect(() => {
-    if (!localApi) {
-      setState({
-        loading: false,
-        failed: false,
-        evaluation: evaluateChangiScenario(mode, scenarioId, terminal),
-        attempt,
-      });
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
-    let active = true;
-    // Clear prior evaluation while loading or on API loss so stale gates never masquerade as current.
-    setState({ loading: true, failed: false, evaluation: null, attempt });
-    const params = new URLSearchParams({ mode, scenario: scenarioId, terminal });
-    fetch(`/api/v1/transport/changi?${params.toString()}`, {
-      signal: controller.signal,
-      redirect: "error",
-      cache: "no-store",
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`Transport API returned ${res.status}`);
-        return res.json();
-      })
-      .then((parsed: unknown) => {
-        if (!active) return;
-        if (!isValidTransportEvaluation(parsed, { mode, scenarioId, terminal })) {
-          throw new Error("Transport API payload failed contract check");
-        }
-        setState({ loading: false, failed: false, evaluation: parsed, attempt });
-      })
-      .catch(() => {
-        if (!active) return;
-        setState({ loading: false, failed: true, evaluation: null, attempt });
-      })
-      .finally(() => window.clearTimeout(timer));
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [localApi, mode, scenarioId, terminal, attempt]);
+  const {
+    mode: clientMode,
+    loading,
+    failed,
+    evaluation: ev,
+    retry,
+  } = useChangiEvaluation(mode, scenarioId, terminal);
+  const localApi = clientMode === "local-api";
 
   const handleModeChange = (nextMode: TransportMode) => {
     const meta = changiScenarios.find((s) => s.id === scenarioId);
@@ -171,8 +108,6 @@ export function TravelGate({
     location.hash = `review/travel/${mode}/${scenarioId}/${nextTerminal}`;
   };
 
-  const ev = state.evaluation;
-
   return (
     <section className="trv-gate" aria-label="Changi leg completeness and freshness gate">
       <div className="trv-head">
@@ -187,15 +122,14 @@ export function TravelGate({
           </p>
         </div>
         <div className="trv-actions">
-          {ev && (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => downloadChangiPack(ev)}
-            >
-              <Download size={15} /> Export readiness JSON
-            </button>
-          )}
+          <button
+            type="button"
+            className="secondary"
+            disabled={!ev || failed}
+            onClick={() => ev && downloadChangiPack(ev)}
+          >
+            <Download size={15} /> Export readiness JSON
+          </button>
           <a className="inline" href="#building/mrt/EW15/EW14">
             Building MRT 3D <ArrowUpRight size={15} />
           </a>
@@ -244,7 +178,7 @@ export function TravelGate({
         </label>
       </div>
 
-      {state.failed && (
+      {failed && (
         <div className="trv-outage" role="alert">
           <p>
             <b>Local transport gate API unavailable.</b> Prior readiness outputs have been cleared
@@ -257,7 +191,7 @@ export function TravelGate({
         </div>
       )}
 
-      {state.loading && !ev && (
+      {loading && !ev && (
         <p className="muted" aria-live="polite">
           Checking local Changi transport gate…
         </p>

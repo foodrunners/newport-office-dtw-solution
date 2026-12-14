@@ -11,6 +11,7 @@ import {
   validateCostExport,
   validated,
 } from "./cost";
+import { downloadTextFile } from "./local-clients";
 
 const key = "newport.draft.v1";
 const money = (cents: number) =>
@@ -24,22 +25,9 @@ function load() {
   }
 }
 function download(rows: Line[]): boolean {
-  try {
-    const pack = buildCostExport(rows);
-    if (!validateCostExport(pack).valid) return false;
-    const a = document.createElement("a");
-    a.download = "newport-draft.json";
-    a.href = URL.createObjectURL(
-      new Blob([JSON.stringify(pack, null, 2)], {
-        type: "application/json",
-      }),
-    );
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    return true;
-  } catch {
-    return false;
-  }
+  const pack = buildCostExport(rows);
+  if (!validateCostExport(pack).valid) return false;
+  return downloadTextFile("newport-draft.json", JSON.stringify(pack, null, 2), "application/json");
 }
 export function Planner({ asset }: { asset?: string }) {
   const [data, setData] = useState(load);

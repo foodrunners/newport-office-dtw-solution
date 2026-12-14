@@ -1,5 +1,15 @@
 pass
-# Review · Queue 6 URI/encoding hardening, Historian clock-binding, Building loopback parity & Site/Trends/a11y polish
+# Review · Queue 6 loopback socket/store hardening, BIM/GIS summary validation, shared downloads & playback accessibility
+
+- `npm run check` (77 files linted with 0 warnings, strict TypeScript, 102/102 Node tests, `dist/index.html` SHA-256 `342ccf44cce2f742f1bdc233a7c11ddf7e860ff1bb4ba9ce32c5d0d6ef3c5444`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - Loopback rejects request-target fragments (`#`), encoded control characters (`%0d`/`%0a`/`%09`/`%7f`), and non-zero `Content-Length` / `Transfer-Encoding` bodies on read-only `GET`/`HEAD` (`400`), emits `Vary: Origin, Sec-Fetch-Site`, and enforces tight server socket timeouts (`headersTimeout`, `requestTimeout`, `keepAliveTimeout`).
+  - Disposable historian store rejects Windows reserved device filenames (`CON.ndjson`, `nul.ndjson`, `COM1.ndjson`, `LPT1.ndjson`), directory targets on read/rebuild, oversized (`> 4 MiB`) files, and directory-junction escapes outside `.local/`.
+  - Service Register validates both `/api/v1/services.geojson` and `/api/v1/bim-gis/summary` in loopback mode: tampered BIM/GIS summary (`approvedPlacement: true`) fails closed (`Register unavailable`, zero `.device-index`) and recovers cleanly via `Retry`; search count exposes `aria-live="polite"` with empty-state `Clear search` recovery.
+  - Changi Travel Gate keeps `Export readiness JSON` rendered and disabled during tampered/failed loopback responses and re-enables cleanly on `Retry`; Historian drill-down renders non-hyphenated `Comparison withheld (primary missing)`.
+  - Playback & toggle controls expose `aria-pressed` across `#systems` (`Fit route`, `Play airflow`), `#simulation`, `#building` trends, `#building/mrt` train demo and `#site` MRT demo; Site MRT SVG adds `<title>` and active station `aria-current="page"`.
+
+## Queue 6 URI/encoding hardening, Historian clock-binding, Building loopback parity & Site/Trends/a11y polish
 
 - `npm run check` (77 files linted with 0 warnings, strict TypeScript, 99/99 Node tests, `dist/index.html` SHA-256 `c5d97c66231f74dfade569a8b704078d6b2c4a80ad7e37cfe7e9affd5ef89db5`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):

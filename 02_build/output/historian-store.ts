@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { access, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
+import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   DATASET_REVISION,
@@ -20,14 +20,20 @@ const REPO_ROOT = resolve(fileURLToPath(new URL("../../", import.meta.url)));
 const LOCAL_ROOT = resolve(REPO_ROOT, ".local");
 const DEFAULT_DIR = resolve(LOCAL_ROOT, "historian");
 const DEFAULT_FILE = "synthetic-v1.ndjson";
+const MAX_STORE_BYTES = 4 * 1024 * 1024;
+const WINDOWS_RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+
+function isStrictlyInside(parent: string, child: string): boolean {
+  const rel = relative(parent, child);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+}
 
 function ensureDisposablePath(dir: string, filename: string): { dirPath: string; filePath: string } {
-  if (!/^[a-z0-9][a-z0-9._-]{0,63}\.ndjson$/i.test(filename)) {
+  if (!/^[a-z0-9][a-z0-9._-]{0,63}\.ndjson$/i.test(filename) || WINDOWS_RESERVED_NAME.test(filename)) {
     throw new Error(`Invalid disposable historian filename: ${filename}`);
   }
   const dirPath = resolve(dir);
-  const rel = relative(LOCAL_ROOT, dirPath);
-  if (rel.startsWith("..") || isAbsolute(rel) || dirPath === LOCAL_ROOT) {
+  if (!isStrictlyInside(LOCAL_ROOT, dirPath)) {
     throw new Error("Historian store must stay inside a disposable .local subdirectory");
   }
   const filePath = resolve(dirPath, filename);
@@ -36,6 +42,41 @@ function ensureDisposablePath(dir: string, filename: string): { dirPath: string;
     throw new Error(`Invalid disposable historian filename: ${filename}`);
   }
   return { dirPath, filePath };
+}
+
+async function ensureRealSubdirectory(dirPath: string): Promise<void> {
+  await mkdir(LOCAL_ROOT, { recursive: true });
+  const realLocalRoot = await realpath(LOCAL_ROOT);
+
+  // Verify the deepest existing ancestor stays inside real .local before mkdir creates anything.
+  let probe = dirPath;
+  while (probe !== LOCAL_ROOT) {
+    try {
+      const st = await lstat(probe);
+      if (st.isSymbolicLink() || !st.isDirectory()) {
+        throw new Error("Historian store directory cannot traverse a symlink or non-directory");
+      }
+      const realProbe = await realpath(probe);
+      if (!isStrictlyInside(realLocalRoot, realProbe)) {
+        throw new Error("Historian store must stay inside a disposable .local subdirectory");
+      }
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        const parent = dirname(probe);
+        if (parent === probe) break;
+        probe = parent;
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  await mkdir(dirPath, { recursive: true });
+  const realDir = await realpath(dirPath);
+  if (!isStrictlyInside(realLocalRoot, realDir)) {
+    throw new Error("Historian store must stay inside a disposable .local subdirectory");
+  }
 }
 
 function serializeSyntheticDataset(): string {
@@ -154,15 +195,23 @@ export async function openHistorianStore(options: OpenStoreOptions = {}): Promis
     options.filename ?? DEFAULT_FILE,
   );
   return serializePathOp(filePath, async () => {
-    await mkdir(dirPath, { recursive: true });
+    await ensureRealSubdirectory(dirPath);
 
     let exists = false;
-    if (!options.rebuild) {
-      try {
-        await access(filePath);
-        exists = true;
-      } catch {
+    try {
+      const existingStat = await lstat(filePath);
+      if (existingStat.isSymbolicLink() || !existingStat.isFile()) {
+        throw new Error("Historian store target must be a regular file, not a symlink or directory");
+      }
+      if (!options.rebuild && existingStat.size > MAX_STORE_BYTES) {
+        throw new Error("Historian store file exceeds maximum permitted size");
+      }
+      exists = true;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
         exists = false;
+      } else {
+        throw err;
       }
     }
 
@@ -176,6 +225,14 @@ export async function openHistorianStore(options: OpenStoreOptions = {}): Promis
         await unlink(tmpPath).catch(() => undefined);
         throw err;
       }
+    }
+
+    const finalStat = await lstat(filePath);
+    if (finalStat.isSymbolicLink() || !finalStat.isFile()) {
+      throw new Error("Historian store target must be a regular file, not a symlink or directory");
+    }
+    if (finalStat.size > MAX_STORE_BYTES) {
+      throw new Error("Historian store file exceeds maximum permitted size");
     }
 
     const rawText = await readFile(filePath, "utf8");
