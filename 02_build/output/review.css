@@ -98,6 +98,43 @@
   padding: 8px;
 }
 .hist-drill-svg text { font: 12px Consolas, monospace; fill: #46636f; }
+.hist-drill-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: -8px;
+}
+.hist-drill-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hist-drill-legend i {
+  display: inline-block;
+  width: 16px;
+  flex: none;
+}
+.hist-drill-legend i.solid { border-top: 2.8px solid #00756d; }
+.hist-drill-legend i.dashed { border-top: 2px dashed #6b8591; }
+.hist-drill-legend i.gap {
+  width: 10px;
+  height: 10px;
+  background: #fff6ee;
+  border: 2px solid #9c4221;
+}
+.hist-drill-legend i.late {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.6px dashed #8a5a19;
+}
+.hist-drill-legend i.clock {
+  width: 0;
+  height: 12px;
+  border-left: 2px dashed #112936;
+}
 .hist-arrivals {
   background: white;
   border: 1px solid var(--line);

@@ -661,3 +661,22 @@ test("formatSgt, formatValue, isValidHistorianRead and openHistorianStore enforc
     );
   }
 });
+
+test("openHistorianStore rejects trailing dots/whitespace, space-padded reserved device names, and control chars in .local directory segments", async () => {
+  const { join, resolve } = await import("node:path");
+  const { openHistorianStore } = await import("../02_build/output/historian-store.ts");
+  const localRoot = resolve(process.cwd(), ".local");
+
+  for (const badSegment of ["CON ", "nul. ", "subdir.", "subdir ", " leading", "bad\tdir", "bad\x00dir"]) {
+    await assert.rejects(
+      () =>
+        openHistorianStore({
+          dir: join(localRoot, badSegment, "nested"),
+          filename: "safe.ndjson",
+          rebuild: true,
+        }),
+      /reserved|invalid|disposable|segment/i,
+      `Expected rejection for unsafe .local subdir segment ${JSON.stringify(badSegment)}`,
+    );
+  }
+});

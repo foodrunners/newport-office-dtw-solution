@@ -1093,4 +1093,28 @@ test("fetchLocalJson enforces same-origin relative URLs and finite timeout bound
   for (const hidden of [".env", ".hidden.json", ".bashrc"]) {
     assert.equal(validateDownloadFilename(hidden), false, `Expected hidden dotfile rejected: ${hidden}`);
   }
+
+  // 4. Reject URL fragments, control chars and raw whitespace in fetchLocalJson without invoking fetchFn
+  let extraCalls = 0;
+  const spyExtra: typeof fetch = async () => {
+    extraCalls += 1;
+    return new Response("{}", {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  for (const badTarget of [
+    "/api/v1/services.geojson#frag",
+    "/api/v1/services.geojson\r\nX-Injected: 1",
+    "/api/v1/services.geojson\x00",
+    "/api/v1/services.geojson?x=a b",
+    "/api/v1/services.geojson\t",
+  ]) {
+    await assert.rejects(
+      () => fetchLocalJson(badTarget, { fetchFn: spyExtra }),
+      /same-origin|invalid|target/i,
+      `Expected fetchLocalJson to reject ${JSON.stringify(badTarget)}`,
+    );
+  }
+  assert.equal(extraCalls, 0);
 });

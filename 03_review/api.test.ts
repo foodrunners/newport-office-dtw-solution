@@ -888,3 +888,122 @@ test("local server fails closed on HTTP CONNECT, frames clientError cleanly and 
     assert.equal(body.error, "invalid-at-clock");
   }
 });
+
+test("isCliEntrypoint normalizes Windows path casing and runCli handles startup, missing/invalid HTML, corrupt store, and idempotent shutdown", async (t) => {
+  const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { pathToFileURL } = await import("node:url");
+  const mod = (await import("../02_build/output/local.ts")) as Record<string, unknown>;
+  assert.equal(typeof mod.isCliEntrypoint, "function", "Expected isCliEntrypoint export");
+  assert.equal(typeof mod.runCli, "function", "Expected runCli export");
+
+  const isCliEntrypoint = mod.isCliEntrypoint as (
+    argv1: string | undefined,
+    moduleUrl: string,
+    platform?: string,
+  ) => boolean;
+  const runCli = mod.runCli as (options?: {
+    htmlPath?: string | URL;
+    storeOptions?: { dir?: string; filename?: string; rebuild?: boolean };
+    stdout?: (chunk: string) => void;
+    stderr?: (message: string, error: unknown) => void;
+    registerSignals?: boolean;
+  }) => Promise<{ server: { close: () => void }; url: string; stop: () => void } | null>;
+
+  // 1. Entrypoint detection: handles Windows drive/directory case variance while staying case-sensitive on POSIX
+  const localTsAbs = resolve(process.cwd(), "02_build", "output", "local.ts");
+  const canonicalUrl = pathToFileURL(localTsAbs).href;
+  const upperPath = localTsAbs.replace(/02_build/, "02_BUILD");
+  const lowerDrivePath = /^[A-Z]:/.test(localTsAbs)
+    ? `${localTsAbs[0].toLowerCase()}${localTsAbs.slice(1)}`
+    : upperPath;
+
+  assert.equal(isCliEntrypoint(undefined, canonicalUrl, "win32"), false);
+  assert.equal(isCliEntrypoint("", canonicalUrl, "win32"), false);
+  assert.equal(isCliEntrypoint("02_build/output/local.ts", canonicalUrl, "win32"), true);
+  assert.equal(isCliEntrypoint(lowerDrivePath, canonicalUrl, "win32"), true);
+  assert.equal(isCliEntrypoint(upperPath, canonicalUrl, "win32"), true);
+  assert.equal(isCliEntrypoint(upperPath, canonicalUrl, "linux"), false);
+  assert.equal(isCliEntrypoint(resolve(process.cwd(), "02_build", "output", "main.tsx"), canonicalUrl, "win32"), false);
+
+  const dir = await mkdtemp(resolve(process.cwd(), ".local", "cli-contract-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  // 2. Missing HTML fails closed with actionable stderr message and leaves no server running
+  const missingOut: string[] = [];
+  const missingErr: string[] = [];
+  const missingRes = await runCli({
+    htmlPath: resolve(dir, "does-not-exist.html"),
+    storeOptions: { dir, filename: "cli.ndjson" },
+    stdout: (chunk) => missingOut.push(chunk),
+    stderr: (msg) => missingErr.push(msg),
+    registerSignals: false,
+  });
+  assert.equal(missingRes, null);
+  assert.equal(missingOut.length, 0);
+  assert.equal(missingErr.length, 1);
+  assert.match(missingErr[0], /Run npm run check before npm start/);
+
+  // 3. HTML without <head> fails closed cleanly
+  const noHeadPath = resolve(dir, "no-head.html");
+  await writeFile(noHeadPath, "<body>missing head</body>", "utf8");
+  const noHeadErr: string[] = [];
+  const noHeadRes = await runCli({
+    htmlPath: noHeadPath,
+    storeOptions: { dir, filename: "cli.ndjson" },
+    stdout: () => undefined,
+    stderr: (msg) => noHeadErr.push(msg),
+    registerSignals: false,
+  });
+  assert.equal(noHeadRes, null);
+  assert.equal(noHeadErr.length, 1);
+  assert.match(noHeadErr[0], /Run npm run check before npm start/);
+
+  // 4. Corrupt disposable historian store fails closed cleanly
+  const validHtmlPath = resolve(dir, "study.html");
+  await writeFile(validHtmlPath, "<!doctype html><head></head><body>ok</body>", "utf8");
+  await writeFile(resolve(dir, "corrupt.ndjson"), "{not-valid-json\n", "utf8");
+  const corruptErr: string[] = [];
+  const corruptRes = await runCli({
+    htmlPath: validHtmlPath,
+    storeOptions: { dir, filename: "corrupt.ndjson" },
+    stdout: () => undefined,
+    stderr: (msg) => corruptErr.push(msg),
+    registerSignals: false,
+  });
+  assert.equal(corruptRes, null);
+  assert.equal(corruptErr.length, 1);
+  assert.match(corruptErr[0], /Run npm run check before npm start/);
+
+  // 5. Valid HTML + clean disposable store prints loopback URL, serves app + API, and stops idempotently
+  const okOut: string[] = [];
+  const okErr: string[] = [];
+  const started = await runCli({
+    htmlPath: validHtmlPath,
+    storeOptions: { dir, filename: "ok.ndjson", rebuild: true },
+    stdout: (chunk) => okOut.push(chunk),
+    stderr: (msg) => okErr.push(msg),
+    registerSignals: false,
+  });
+  assert.ok(started, "Expected runCli to start cleanly with valid HTML");
+  t.after(() => {
+    started.stop();
+  });
+  assert.equal(okErr.length, 0);
+  assert.equal(okOut.length, 1);
+  assert.equal(okOut[0], `${started.url}\n`);
+  assert.match(started.url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+
+  const docRes = await fetch(started.url);
+  assert.equal(docRes.status, 200);
+  assert.match(await docRes.text(), /newport-local/);
+
+  const apiRes = await fetch(`${started.url}api/v1/services.geojson`);
+  assert.equal(apiRes.status, 200);
+
+  // Calling stop() repeatedly must not throw
+  started.stop();
+  started.stop();
+});

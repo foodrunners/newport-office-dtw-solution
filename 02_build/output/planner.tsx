@@ -42,11 +42,13 @@ function download(rows: Line[]): boolean {
 export function Planner({ asset }: { asset?: string }) {
   const [data, setData] = useState(load);
   const [error, setError] = useState("");
+  const [exportError, setExportError] = useState("");
   const [staleStorage, setStaleStorage] = useState(false);
   const [invalid, setInvalid] = useState<{ description?: boolean; value?: boolean }>({});
   const [year, setYear] = useState(() => clampPlanYear(new Date().getFullYear()));
   const [removing, setRemoving] = useState("");
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
+  const ledgerHeadingRef = useRef<HTMLHeadingElement>(null);
   const removeBtnRefs = useRef(new Map<string, HTMLButtonElement>());
   const restoreFocusId = useRef("");
 
@@ -54,14 +56,19 @@ export function Planner({ asset }: { asset?: string }) {
     if (removing) {
       cancelBtnRef.current?.focus();
     } else if (restoreFocusId.current) {
-      const target = removeBtnRefs.current.get(restoreFocusId.current);
+      const targetId = restoreFocusId.current;
       restoreFocusId.current = "";
-      target?.focus();
+      if (targetId === "__ledger__") {
+        ledgerHeadingRef.current?.focus();
+      } else {
+        removeBtnRefs.current.get(targetId)?.focus();
+      }
     }
   }, [removing]);
   function reloadDrafts() {
     setData(load());
     setError("");
+    setExportError("");
     setStaleStorage(false);
     setInvalid({});
     setRemoving("");
@@ -77,6 +84,7 @@ export function Planner({ asset }: { asset?: string }) {
       localStorage.setItem(key, raw);
       setData({ rows, raw, blocked: false });
       setError("");
+      setExportError("");
       setStaleStorage(false);
       setInvalid({});
       setRemoving("");
@@ -122,8 +130,10 @@ export function Planner({ asset }: { asset?: string }) {
             className="secondary"
             disabled={!data.rows.length}
             onClick={() => {
-              if (!download(data.rows)) {
-                setError("Export failed validation. Reload saved drafts and retry.");
+              if (download(data.rows)) {
+                setExportError("");
+              } else {
+                setExportError("Export failed validation. Reload saved drafts and retry.");
               }
             }}
           >
@@ -153,6 +163,7 @@ export function Planner({ asset }: { asset?: string }) {
                   value={year}
                   onChange={(e) => {
                     setYear(Number(e.target.value));
+                    setExportError("");
                     setRemoving("");
                   }}
                 >
@@ -217,6 +228,11 @@ export function Planner({ asset }: { asset?: string }) {
                 <Plus size={16} /> Save cost
               </button>
             </form>
+            {exportError && (
+              <div role="alert" className="alert">
+                <span>{exportError}</span>
+              </div>
+            )}
             {error && (
               <div id="cost-form-error" role="alert" className="alert">
                 <span>{error}</span>
@@ -228,7 +244,9 @@ export function Planner({ asset }: { asset?: string }) {
               </div>
             )}
             <section className="box ledger">
-              <h2>Draft estimates · {year}</h2>
+              <h2 ref={ledgerHeadingRef} tabIndex={-1}>
+                Draft estimates · {year}
+              </h2>
               {!lines.length && <p className="muted">No estimates recorded for this year.</p>}
               {lines.map((r) => (
                 <div className="line" key={r.id}>
@@ -250,8 +268,12 @@ export function Planner({ asset }: { asset?: string }) {
                       <button
                         type="button"
                         onClick={() => {
-                          restoreFocusId.current = "";
-                          save(data.rows.filter((l) => l.id !== r.id));
+                          const idx = lines.findIndex((l) => l.id === r.id);
+                          restoreFocusId.current =
+                            lines[idx + 1]?.id ?? lines[idx - 1]?.id ?? "__ledger__";
+                          if (!save(data.rows.filter((l) => l.id !== r.id))) {
+                            restoreFocusId.current = "";
+                          }
                         }}
                       >
                         Remove

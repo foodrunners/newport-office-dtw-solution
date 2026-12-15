@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
-import { createServer, type RequestListener } from "node:http";
+import { createServer, type RequestListener, type Server } from "node:http";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   isCanonicalUtcMs,
@@ -386,19 +387,75 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
   return { server, url: `http://127.0.0.1:${address.port}/`, store };
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+export function isCliEntrypoint(
+  argv1: string | undefined,
+  moduleUrl: string = import.meta.url,
+  platform: string = process.platform,
+): boolean {
+  if (!argv1) return false;
   try {
-    const html = await readFile(new URL("../../dist/index.html", import.meta.url), "utf8");
-    const { server, url } = await start(html);
-    const stop = () => {
+    const argHref = pathToFileURL(resolve(argv1)).href;
+    const modHref = new URL(moduleUrl).href;
+    return platform === "win32"
+      ? argHref.toLowerCase() === modHref.toLowerCase()
+      : argHref === modHref;
+  } catch {
+    return false;
+  }
+}
+
+export type RunCliOptions = Readonly<{
+  htmlPath?: string | URL;
+  storeOptions?: OpenStoreOptions;
+  stdout?: (chunk: string) => void;
+  stderr?: (message: string, error: unknown) => void;
+  registerSignals?: boolean;
+}>;
+
+export async function runCli(
+  options: RunCliOptions = {},
+): Promise<{ server: Server; url: string; stop: () => void } | null> {
+  const {
+    htmlPath = new URL("../../dist/index.html", import.meta.url),
+    storeOptions,
+    stdout = (chunk: string) => {
+      process.stdout.write(chunk);
+    },
+    stderr = (message: string, error: unknown) => {
+      console.error(message, error);
+    },
+    registerSignals = true,
+  } = options;
+  let stop: (() => void) | undefined;
+  try {
+    const html = await readFile(htmlPath, "utf8");
+    const { server, url } = await start(html, storeOptions);
+    let stopped = false;
+    const close = () => {
+      if (stopped) return;
+      stopped = true;
+      if (registerSignals) {
+        process.off("SIGINT", close);
+        process.off("SIGTERM", close);
+      }
       server.close();
       server.closeIdleConnections();
     };
-    process.once("SIGINT", stop);
-    process.once("SIGTERM", stop);
-    process.stdout.write(`${url}\n`);
+    stop = close;
+    if (registerSignals) {
+      process.once("SIGINT", close);
+      process.once("SIGTERM", close);
+    }
+    stdout(`${url}\n`);
+    return { server, url, stop: close };
   } catch (error) {
-    console.error("Cannot serve the study. Run npm run check before npm start.", error);
-    process.exitCode = 1;
+    stop?.();
+    stderr("Cannot serve the study. Run npm run check before npm start.", error);
+    return null;
   }
+}
+
+if (isCliEntrypoint(process.argv[1], import.meta.url)) {
+  const started = await runCli();
+  if (!started) process.exitCode = 1;
 }

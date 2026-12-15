@@ -23,6 +23,17 @@ const DEFAULT_FILE = "synthetic-v1.ndjson";
 const MAX_STORE_BYTES = 4 * 1024 * 1024;
 const WINDOWS_RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 
+function isUnsafeDirSegment(segment: string): boolean {
+  if (segment.length === 0 || segment !== segment.trim() || segment.endsWith(".")) {
+    return true;
+  }
+  for (let i = 0; i < segment.length; i += 1) {
+    const code = segment.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return WINDOWS_RESERVED_NAME.test(segment.replace(/[.\s]+$/, ""));
+}
+
 function isStrictlyInside(parent: string, child: string): boolean {
   const rel = relative(parent, child);
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
@@ -37,8 +48,8 @@ function ensureDisposablePath(dir: string, filename: string): { dirPath: string;
     throw new Error("Historian store must stay inside a disposable .local subdirectory");
   }
   const relSegments = relative(LOCAL_ROOT, dirPath).split(/[\\/]+/);
-  if (relSegments.some((segment) => WINDOWS_RESERVED_NAME.test(segment))) {
-    throw new Error("Historian store directory cannot use a reserved system device name");
+  if (relSegments.some(isUnsafeDirSegment)) {
+    throw new Error("Historian store directory cannot use an invalid or reserved path segment");
   }
   const filePath = resolve(dirPath, filename);
   const fileRel = relative(dirPath, filePath);

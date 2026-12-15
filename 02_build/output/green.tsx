@@ -292,6 +292,7 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
                     <a
                       className="metric-link"
                       href={`#green/${id}/${probeId}`}
+                      aria-current={indicatorId === id ? "true" : undefined}
                       onClick={() => document.querySelector(".gm-drill")?.scrollIntoView({ block: "start" })}
                     >
                       {indicatorId === id ? "Selected in evidence gate" : "Inspect in evidence gate →"}

@@ -140,7 +140,7 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
           <span className="kicker">Tanjong Pagar</span>
           <h2>Site context</h2>
         </div>
-        <div className="north">↑ N</div>
+        <div className="north" aria-hidden="true">↑ N</div>
         <div className="tools">
           <button
             type="button"

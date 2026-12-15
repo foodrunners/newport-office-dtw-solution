@@ -343,11 +343,35 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
             )}
           </div>
 
-          <DrillChart
-            primary={primary}
-            peer={peer}
-            sameUnits={Boolean(peer && primary.mapping?.unit === peer.mapping?.unit)}
-          />
+          {(() => {
+            const sameUnits = Boolean(
+              peer && primary.mapping?.unit && primary.mapping.unit === peer.mapping?.unit,
+            );
+            return (
+              <>
+                <DrillChart primary={primary} peer={peer} sameUnits={sameUnits} />
+                <div className="hist-drill-legend">
+                  <span>
+                    <i className="solid" aria-hidden="true" /> {primary.current.pointId}
+                  </span>
+                  {sameUnits && peer && (
+                    <span>
+                      <i className="dashed" aria-hidden="true" /> {peer.current.pointId}
+                    </span>
+                  )}
+                  <span>
+                    <i className="gap" aria-hidden="true" /> Gap / withheld
+                  </span>
+                  <span>
+                    <i className="late" aria-hidden="true" /> Late arrival
+                  </span>
+                  <span>
+                    <i className="clock" aria-hidden="true" /> Clock ({formatSgt(primary.evaluatedAt)})
+                  </span>
+                </div>
+              </>
+            );
+          })()}
 
           <h2>Resolved timeline audit ({primary.summary.totalBuckets} buckets)</h2>
           <p className="muted">

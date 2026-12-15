@@ -1,5 +1,18 @@
 pass
-# Review · Queue 6 Historian deep validation/formatting, store reserved-dir & fetcher same-origin guards, and Historian/Green Mark/Investigation UI accessibility & state polish
+# Review · Queue 6 loopback CLI Windows case-path & error contracts, store segment & fetcher URL guards, Historian drill-down legend & Cost Planner focus/export hygiene
+
+- `npm run check` (80 files linted with 0 warnings, strict TypeScript, 125/125 Node tests, `dist/index.html` SHA-256 `eeec79a8147c3738774aa698bbfce787fd846045f286ae3ff1e3889e7a270be9`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in Node unit/API tests (`03_review/{api,historian,contracts}.test.ts`):
+  - `isCliEntrypoint` accepts relative and Windows drive/directory case-variant paths on `win32` while preserving case sensitivity on `linux` and rejecting unrelated/empty inputs; `runCli` fails closed with actionable stderr guidance on missing HTML, missing `<head>`, and corrupt `.local/` historian stores, serves valid HTML + `/api/v1/services.geojson` on `127.0.0.1`, and handles repeated `stop()` idempotently without listener leaks.
+  - `openHistorianStore` rejects `.local/` subdirectory segments containing trailing dots, leading/trailing whitespace, control characters, or space-padded Windows reserved device names (`"CON "`, `"nul. "`, `"subdir."`, `"subdir "`, `" leading"`, `"bad\tdir"`, `"bad\x00dir"`).
+  - `fetchLocalJson` rejects relative URLs with fragments (`#`), control characters (`\r\n`, `\x00`, `\t`), or raw whitespace without invoking `fetchFn`.
+- Verified in isolated Chrome & live subprocess QA (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - Live `node` CLI invocation using a Windows drive-letter case-variant path (`c:\...`) starts cleanly, emits `http://127.0.0.1:<port>/`, responds `200 OK` with `newport-local` meta tag, and terminates cleanly.
+  - `#review/historian/recovery/L08-IAQ.CO2` renders `.hist-drill-legend` with solid primary, dashed peer, gap, late-arrival, and clock keys, and hides `.hist-drill-legend i.dashed` (`0` elements) when switching `Compare point` to incompatible `L08-IAQ.TEMP` (`°C` vs `ppm`).
+  - `#green/iaq/unconnected` marks the active indicator card link `aria-current="true"` (moving cleanly on selection change to `eui`), and `#site` marks decorative `.north` with `aria-hidden="true"`.
+  - `#cost` clears export failure `[role="alert"]` automatically after a successful retry download without polluting form `aria-invalid`/`aria-describedby`, moves keyboard focus onto the surviving row's `Remove <description>` button after deleting the top row, and moves focus onto the `Draft estimates` `<h2>` heading after deleting the final row (never `document.body`).
+
+## Queue 6 Historian deep validation/formatting, store reserved-dir & fetcher same-origin guards, and Historian/Green Mark/Investigation UI accessibility & state polish
 
 - `npm run check` (80 files linted with 0 warnings, strict TypeScript, 123/123 Node tests, `dist/index.html` SHA-256 `e8556cc7cb6713781e0e78deb3b08be01e366c646abedd2ed3c4f564498aaa0c`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in Node unit/API tests (`03_review/{historian,contracts,api}.test.ts`):

@@ -1161,8 +1161,107 @@ with sync_playwright() as p:
     expect(qpage.locator('select[aria-label="Investigation zone"]')).to_have_value("SE")
     expect(fan_preset).to_have_attribute("aria-pressed", "true")
 
+    # Session 16 — Historian drill-down chart legend parity, Green Mark active card aria-current, and decorative Site north aria-hidden
+    qpage.goto(uri + "#review/historian/recovery/L08-IAQ.CO2", wait_until="load")
+    expect(qpage.locator(".hist-drill-legend")).to_be_visible()
+    expect(qpage.locator(".hist-drill-legend i.solid")).to_have_count(1)
+    expect(qpage.locator(".hist-drill-legend i.dashed")).to_have_count(1)
+    expect(qpage.locator(".hist-drill-legend i.gap")).to_have_count(1)
+    expect(qpage.locator(".hist-drill-legend i.late")).to_have_count(1)
+    expect(qpage.locator(".hist-drill-legend i.clock")).to_have_count(1)
+    qpage.locator('select[aria-label="Compare point"]').select_option("L08-IAQ.TEMP")
+    expect(qpage.locator(".hist-drill-legend i.dashed")).to_have_count(0)
+
+    qpage.goto(uri + "#green/iaq/unconnected", wait_until="load")
+    expect(qpage.locator('a.metric-link[aria-current="true"]')).to_have_count(1)
+    expect(qpage.locator('[data-indicator="Indoor air quality"] a.metric-link')).to_have_attribute("aria-current", "true")
+    qpage.locator('select[aria-label="Selected indicator"]').select_option("eui")
+    expect(qpage.locator('a.metric-link[aria-current="true"]')).to_have_count(1)
+    expect(qpage.locator('[data-indicator="Energy use intensity"] a.metric-link')).to_have_attribute("aria-current", "true")
+
+    qpage.goto(uri + "#site", wait_until="load")
+    expect(qpage.locator(".view.map .north")).to_have_attribute("aria-hidden", "true")
+
+    # Session 16 — Cost Planner export-error retry lifecycle & keyboard focus preservation on row removal
+    qpage.goto(uri + "#cost", wait_until="load")
+    qpage.evaluate("() => localStorage.removeItem('newport.draft.v1')")
+    qpage.reload(wait_until="load")
+    qpage.locator('input[name="description"]').fill("Alpha chiller valve")
+    qpage.locator('input[name="value"]').fill("1200.00")
+    qpage.get_by_role("button", name="Save cost").click()
+    qpage.locator('input[name="description"]').fill("Beta sensor kit")
+    qpage.locator('input[name="value"]').fill("450.00")
+    qpage.get_by_role("button", name="Save cost").click()
+    expect(qpage.locator(".ledger .line")).to_have_count(2)
+
+    # Trigger export failure, verify alert appears, then recover URL.createObjectURL and retry -> alert clears
+    qpage.evaluate(
+        """() => {
+          window.__origCreateObjectURL = URL.createObjectURL;
+          URL.createObjectURL = () => { throw new Error('simulated blob failure'); };
+        }"""
+    )
+    qpage.get_by_role("button", name="Export all years").click()
+    expect(qpage.locator('[role="alert"]')).to_contain_text("Export failed validation")
+    qpage.evaluate("() => { URL.createObjectURL = window.__origCreateObjectURL; }")
+    with qpage.expect_download() as cost_dl:
+        qpage.get_by_role("button", name="Export all years").click()
+    assert cost_dl.value.suggested_filename == "newport-draft.json"
+    expect(qpage.locator('[role="alert"]')).to_have_count(0)
+
+    # Confirming removal of top item moves keyboard focus to surviving row's Remove button (never document.body)
+    qpage.get_by_role("button", name="Remove Beta sensor kit").click()
+    qpage.locator(".ledger .actions button", has_text="Remove").click()
+    expect(qpage.locator(".ledger .line")).to_have_count(1)
+    active_after_first = qpage.evaluate(
+        "() => ({ tag: document.activeElement?.tagName, label: document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim() || '' })"
+    )
+    assert active_after_first["tag"] == "BUTTON" and active_after_first["label"] == "Remove Alpha chiller valve", (
+        f"Expected focus on surviving Remove button, got {active_after_first}"
+    )
+
+    # Confirming removal of final item moves keyboard focus cleanly to the ledger heading (never document.body)
+    qpage.get_by_role("button", name="Remove Alpha chiller valve").click()
+    qpage.locator(".ledger .actions button", has_text="Remove").click()
+    expect(qpage.locator(".ledger .line")).to_have_count(0)
+    active_after_last = qpage.evaluate(
+        "() => ({ tag: document.activeElement?.tagName, text: document.activeElement?.textContent?.trim() || '' })"
+    )
+    assert active_after_last["tag"] == "H2" and "Draft estimates" in active_after_last["text"], (
+        f"Expected focus on Draft estimates heading, got {active_after_last}"
+    )
+
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()
+
+    # Live CLI entrypoint subprocess verification (exercises Windows case-variant path normalization when on Windows)
+    repo_root = pathlib.Path.cwd()
+    cli_path = str(repo_root / "02_build" / "output" / "local.ts")
+    if os.name == "nt" and len(cli_path) >= 2 and cli_path[1] == ":":
+        cli_path = cli_path[0].swapcase() + cli_path[1:]
+    cli_proc = subprocess.Popen(
+        ["node", cli_path],
+        cwd=repo_root,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert cli_proc.stdout is not None
+        cli_url = cli_proc.stdout.readline().strip()
+        assert cli_url.startswith("http://127.0.0.1:") and cli_url.endswith("/"), (
+            f"CLI did not emit loopback URL for {cli_path}: {cli_url!r}"
+        )
+        with urllib.request.urlopen(cli_url, timeout=5) as resp:
+            assert resp.status == 200
+            assert "newport-local" in resp.read().decode("utf-8")
+    finally:
+        cli_proc.terminate()
+        try:
+            cli_proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            cli_proc.kill()
+            cli_proc.wait(timeout=5)
 
     browser.close()
 

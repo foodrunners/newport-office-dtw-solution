@@ -47,9 +47,12 @@ export async function fetchLocalJson(
     typeof url !== "string" ||
     !url.startsWith("/") ||
     url.startsWith("//") ||
-    url.startsWith("/\\")
+    url.startsWith("/\\") ||
+    url.includes("#") ||
+    hasControlChar(url) ||
+    /\s/.test(url)
   ) {
-    throw new Error("Local API URL must be a same-origin relative path");
+    throw new Error("Local API URL must be a valid same-origin relative path");
   }
   const {
     signal,
