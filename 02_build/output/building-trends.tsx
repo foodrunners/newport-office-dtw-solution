@@ -175,7 +175,7 @@ export function ZoneTrends({
           aria-label={playing ? "Pause simulation" : "Play simulation"}
           aria-pressed={playing}
           onClick={() => {
-            if (minute === end) setStudy({ scenario, minute: start });
+            if (minute >= end) setStudy({ scenario, minute: start });
             play(!playing);
           }}
         >

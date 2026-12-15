@@ -35,13 +35,17 @@ export function decodeHashSegment(segment: string | undefined): string | undefin
 export function parseHashRoute(hash: string): ParsedHashRoute {
   const trimmed = hash.startsWith("#") ? hash.slice(1) : hash;
   const parts = trimmed.length === 0 ? [] : trimmed.split("/").map(decodeHashSegment);
-  const [route, sub, item, device, mode] = parts;
+  const [route, sub, item, rawDevice, rawMode] = parts;
   const section: AppSection =
     route && SECTION_SET.has(route) ? (route as AppSection) : "building";
   const floor =
     section === "building" && sub && /^[1-9]\d?$/.test(sub) && Number(sub) <= 45
       ? Number(sub)
       : 0;
+  // Support both clean #systems/<layer>/<zone>/3d and legacy #systems/<layer>/<zone>//3d routes.
+  const systemsDirectCutaway = section === "systems" && rawDevice === "3d" && rawMode === undefined;
+  const device = systemsDirectCutaway ? undefined : rawDevice;
+  const mode = systemsDirectCutaway ? "3d" : rawMode;
   return { section, floor, sub, item, device, mode };
 }
 

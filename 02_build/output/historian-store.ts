@@ -112,19 +112,23 @@ function parseStoreContent(text: string): readonly StoredScenarioArrival[] {
   } catch {
     throw new Error("Corrupt historian store: invalid JSON header");
   }
+  const headerObj =
+    header && typeof header === "object" && !Array.isArray(header)
+      ? (header as Record<string, unknown>)
+      : null;
   if (
-    !header ||
-    typeof header !== "object" ||
-    Array.isArray(header) ||
-    (header as Record<string, unknown>).type !== "header" ||
-    (header as Record<string, unknown>).schema !== STORE_SCHEMA ||
-    (header as Record<string, unknown>).provenance !== "synthetic-fixture" ||
-    (header as Record<string, unknown>).datasetRevision !== DATASET_REVISION
+    !headerObj ||
+    Object.keys(headerObj).length !== 4 ||
+    headerObj.type !== "header" ||
+    headerObj.schema !== STORE_SCHEMA ||
+    headerObj.provenance !== "synthetic-fixture" ||
+    headerObj.datasetRevision !== DATASET_REVISION
   ) {
     throw new Error("Corrupt historian store: unsupported header or dataset revision");
   }
 
   const arrivals: StoredScenarioArrival[] = [];
+  const seenScenarios = new Set<HistorianScenarioId>();
   for (let i = 1; i < lines.length; i += 1) {
     let parsed: unknown;
     try {
@@ -137,6 +141,7 @@ function parseStoreContent(text: string): readonly StoredScenarioArrival[] {
     }
     const row = parsed as Record<string, unknown>;
     if (
+      Object.keys(row).length !== 5 ||
       row.type !== "arrival" ||
       typeof row.scenario !== "string" ||
       !scenarioById.has(row.scenario as HistorianScenarioId) ||
@@ -149,12 +154,19 @@ function parseStoreContent(text: string): readonly StoredScenarioArrival[] {
     ) {
       throw new Error(`Corrupt historian store: invalid arrival payload at line ${i + 1}`);
     }
+    const scenarioId = row.scenario as HistorianScenarioId;
+    seenScenarios.add(scenarioId);
     arrivals.push({
-      scenario: row.scenario as HistorianScenarioId,
+      scenario: scenarioId,
       pointId: row.pointId,
       receivedAt: row.receivedAt,
       raw: row.raw as Record<string, unknown>,
     });
+  }
+  for (const scenarioId of scenarioById.keys()) {
+    if (!seenScenarios.has(scenarioId)) {
+      throw new Error(`Corrupt historian store: missing scenario ${scenarioId}`);
+    }
   }
   return arrivals;
 }

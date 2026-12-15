@@ -594,6 +594,24 @@ with sync_playwright() as p:
         expect(lpage.locator(".gm-drill")).to_contain_text("Local loopback API")
         expect(lpage.get_by_role("button", name="Export readiness JSON")).to_be_enabled()
 
+        # 200 OK with wrong Content-Type (text/html proxy page) MUST fail closed in fetchLocalJson
+        lpage.route(
+            "**/api/v1/green-mark/summary*",
+            lambda r: r.fulfill(
+                status=200,
+                content_type="text/html; charset=utf-8",
+                body="<html><body>Captive portal</body></html>",
+            ),
+        )
+        lpage.goto(base_url + "#green/iaq/unconnected", wait_until="load")
+        gm_ct_alert = lpage.locator('.gm-outage[role="alert"]')
+        expect(gm_ct_alert).to_be_visible()
+        expect(lpage.get_by_role("button", name="Export readiness JSON")).to_be_disabled()
+        lpage.unroute("**/api/v1/green-mark/summary*")
+        gm_ct_alert.get_by_role("button", name="Retry").click()
+        expect(lpage.locator(".gm-drill")).to_contain_text("Indoor air quality")
+        expect(lpage.get_by_role("button", name="Export readiness JSON")).to_be_enabled()
+
         # 7a2. Building loopback parity: Green Mark & Maintenance fail closed on tampered 200 JSON and recover via Retry
         lpage.route(
             "**/api/v1/green-mark/summary*",
@@ -1010,6 +1028,34 @@ with sync_playwright() as p:
           if (window.__origCreateObjUrl) URL.createObjectURL = window.__origCreateObjUrl;
         }""")
         assert found_export_alert, f"Silent export failure on {route_hash} ({btn_name}) — expected visible role='alert'"
+
+    # Session 13 — Clean 4-segment #systems/<layer>/<zone>/3d + legacy //3d, clearing stale Systems export alert,
+    # and accessible Simulation chart role='img' + aria-label
+    for sys_3d in ("#systems/cooling/NW/3d", "#systems/cooling/NW//3d"):
+        qpage.goto(uri + sys_3d, wait_until="load")
+        expect(qpage.locator('.mode-links a[aria-current="true"]')).to_contain_text("3D cutaway")
+        expect(qpage.locator(".drawing-state")).to_contain_text("Exploded view")
+    power_href = qpage.locator('.layer-links a', has_text="Electrical").get_attribute("href")
+    assert power_href == "#systems/power/NW/3d", f"Expected clean 3D layer link without //3d, got {power_href!r}"
+
+    qpage.goto(uri + "#systems/cooling/SE/L08-AHU", wait_until="load")
+    qpage.evaluate("""() => {
+      window.__origCreateObjUrl = URL.createObjectURL;
+      URL.createObjectURL = () => { throw new Error("Simulated blob failure"); };
+    }""")
+    qpage.get_by_role("button", name="Export point list").click()
+    expect(qpage.locator('.schedule-download [role="alert"]')).to_be_visible()
+    qpage.evaluate("""() => {
+      if (window.__origCreateObjUrl) URL.createObjectURL = window.__origCreateObjUrl;
+    }""")
+    qpage.locator(".layer-links a", has_text="Electrical").click()
+    expect(qpage.locator('.schedule-download [role="alert"]')).to_have_count(0)
+
+    qpage.goto(uri + "#simulation/reference/SE/660/co2", wait_until="load")
+    sim_chart = qpage.locator("svg.lab-chart")
+    expect(sim_chart).to_have_attribute("role", "img")
+    sim_label = sim_chart.get_attribute("aria-label") or ""
+    assert "11:00 SGT" in sim_label and "ppm" in sim_label, f"Unexpected simulation chart aria-label: {sim_label!r}"
 
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()

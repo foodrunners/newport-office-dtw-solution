@@ -1,5 +1,17 @@
 pass
-# Review · Queue 6 loopback query/length & store lock hardening, deep Historian/Cost/MRT/GTFS contracts, uniform export alerts & WCAG 1.4.11 focus polish
+# Review · Queue 6 loopback Upgrade/clock & strict NDJSON schema hardening, shared Content-Type fetcher, zero-stale-frame hooks, safe Markdown note parser & Systems/Playback polish
+
+- `npm run check` (80 files linted with 0 warnings, strict TypeScript, 115/115 Node tests, `dist/index.html` SHA-256 `57f418aaa1787474255c0574cd80aeafdbefa13d84bd5bca4294594cf0e7f917`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in Node unit/API tests (`03_review/{api,historian,contracts}.test.ts`):
+  - Loopback classifies `/api#frag` as API (`400 { error: "invalid-request-target" }` JSON), rejects leading-zero numeric `at` clocks (`00`, `0000`, `01765587600000` → `400 { error: "invalid-at-clock" }`, preserving `at=0`), and terminates rogue `Connection: Upgrade` requests with `HTTP/1.1 426 Upgrade Required` + `Connection: close` + `Content-Length: 0`.
+  - Disposable historian NDJSON store rejects injected extra keys on header or arrival records and rejects truncated files missing any canonical scenario.
+  - `fetchLocalJson` enforces `redirect: "error"`, `cache: "no-store"`, strict `application/json` / `application/geo+json` media-type checks (rejecting `200 text/html` proxy pages), timeout abort and external `AbortSignal` cleanup; `validateDownloadFilename` rejects path separators, traversal, control bytes and Windows reserved names.
+  - `parseNoteBlocks` parses all three bundled evidence Markdown notes cleanly (`live-data.md`, `green-mark-evidence.md` with 2 tables / 10 rows, `lta-changi.md`), normalizes uneven/malformed pipe tables with unique deterministic IDs, and `parseHashRoute` resolves both clean `#systems/<layer>/<zone>/3d` and legacy `#systems/<layer>/<zone>//3d` routes.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - Loopback `200 OK` with `Content-Type: text/html` on `/api/v1/green-mark/summary` fails closed in `fetchLocalJson` (`.gm-outage[role="alert"]`, `Export readiness JSON` disabled) and recovers cleanly on `Retry`.
+  - Both `#systems/cooling/NW/3d` and `#systems/cooling/NW//3d` open 3D cutaway mode, layer links emit clean `#systems/power/NW/3d` (no `//3d`), stale Systems export failure alerts clear automatically on switching layers, and `#simulation` `svg.lab-chart` exposes `role="img"` and descriptive `aria-label`.
+
+## Queue 6 loopback query/length & store lock hardening, deep Historian/Cost/MRT/GTFS contracts, uniform export alerts & WCAG 1.4.11 focus polish
 
 - `npm run check` (78 files linted with 0 warnings, strict TypeScript, 111/111 Node tests, `dist/index.html` SHA-256 `52417c33a84fa29b3b2d55212e6bfb6a892376e4d399534d25b55662428da27a`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in Node unit/API tests (`03_review/{api,historian,contracts,cost,mrt,gtfs}.test.ts`):

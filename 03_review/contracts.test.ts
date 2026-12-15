@@ -721,3 +721,198 @@ test("isValidHistorianRead deeply validates ageMs, mapping, quarantined parity, 
     false,
   );
 });
+
+test("fetchLocalJson enforces Content-Type, redirect/cache flags, timeout abort, external abort and download filename safety", async () => {
+  const mod = (await import("../02_build/output/local-fetch.ts")) as typeof import("../02_build/output/local-fetch.ts");
+  const { fetchLocalJson, isAllowedJsonContentType, validateDownloadFilename } = mod;
+
+  // Content-Type strict media-type parsing
+  assert.equal(isAllowedJsonContentType("application/json"), true);
+  assert.equal(isAllowedJsonContentType("application/json; charset=utf-8"), true);
+  assert.equal(isAllowedJsonContentType("APPLICATION/JSON; charset=UTF-8"), true);
+  assert.equal(isAllowedJsonContentType("application/geo+json; charset=utf-8", ["application/geo+json", "application/json"]), true);
+  assert.equal(isAllowedJsonContentType("application/geo+json"), false);
+  assert.equal(isAllowedJsonContentType("text/html; charset=utf-8"), false);
+  assert.equal(isAllowedJsonContentType("text/plain"), false);
+  assert.equal(isAllowedJsonContentType(null), false);
+
+  // Successful JSON fetch passes redirect: "error" and cache: "no-store"
+  let seenInit: RequestInit | undefined;
+  const okData = await fetchLocalJson("/api/v1/green-mark/summary", {
+    fetchFn: async (_input, init) => {
+      seenInit = init;
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      });
+    },
+  });
+  assert.deepEqual(okData, { ok: true });
+  assert.equal(seenInit?.redirect, "error");
+  assert.equal(seenInit?.cache, "no-store");
+
+  // 200 OK with text/html or text/plain (proxy/captive-portal page) MUST fail closed
+  await assert.rejects(
+    () =>
+      fetchLocalJson("/api/v1/green-mark/summary", {
+        fetchFn: async () =>
+          new Response('{"ok":true}', {
+            status: 200,
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+          }),
+      }),
+    /content-type/i,
+  );
+
+  // Non-2xx status fails closed
+  await assert.rejects(
+    () =>
+      fetchLocalJson("/api/v1/green-mark/summary", {
+        fetchFn: async () =>
+          new Response(JSON.stringify({ error: "not-found" }), {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          }),
+      }),
+    /404/,
+  );
+
+  // Timeout aborts hung loopback fetch cleanly
+  await assert.rejects(
+    () =>
+      fetchLocalJson("/api/v1/green-mark/summary", {
+        timeoutMs: 25,
+        fetchFn: (_input, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(new Error("aborted-by-timeout")));
+          }),
+      }),
+    /aborted-by-timeout/i,
+  );
+
+  // External AbortSignal cancels cleanly without leaking timer
+  const ext = new AbortController();
+  const pending = fetchLocalJson("/api/v1/green-mark/summary", {
+    timeoutMs: 5000,
+    signal: ext.signal,
+    fetchFn: (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted-by-caller")));
+      }),
+  });
+  ext.abort();
+  await assert.rejects(() => pending, /aborted-by-caller/i);
+
+  // Download filename validator rejects path traversal, slashes, control chars and blanks
+  assert.equal(validateDownloadFilename("newport-l08-proposed.geojson"), true);
+  assert.equal(validateDownloadFilename("Newport-L08-proposed-points.csv"), true);
+  for (const bad of ["", "   ", "../evil.json", "sub/file.json", "sub\\file.json", "a\x00b.json", "CON.json", "."]) {
+    assert.equal(validateDownloadFilename(bad), false, `Expected invalid filename: ${JSON.stringify(bad)}`);
+  }
+});
+
+test("parseNoteBlocks parses bundled evidence notes safely, handles malformed tables/duplicate keys, and route normalizes #systems/layer/zone/3d", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { parseNoteBlocks, clampReplayAge } = (await import(
+    "../02_build/output/note.ts"
+  )) as typeof import("../02_build/output/note.ts");
+  const { parseHashRoute } = await import("../02_build/output/route.ts");
+
+  // 1. All three bundled evidence markdown files parse with zero dropped headers/tables
+  for (const [file, expectedTables, expectedRows] of [
+    ["01_evidence/output/live-data.md", 0, 0],
+    ["01_evidence/output/green-mark-evidence.md", 2, 10],
+    ["01_evidence/output/lta-changi.md", 0, 0],
+  ] as const) {
+    const raw = await readFile(resolve(process.cwd(), file), "utf8");
+    const blocks = parseNoteBlocks(raw);
+    assert.equal(blocks.some((b) => b.kind === "h1"), true, `${file} must parse at least one h1`);
+    assert.equal(blocks.some((b) => b.kind === "h2"), true, `${file} must parse at least one h2`);
+    assert.equal(blocks.some((b) => b.kind === "p"), true, `${file} must parse prose paragraphs`);
+    const tables = blocks.filter((b) => b.kind === "table");
+    assert.equal(tables.length, expectedTables, `${file} expected ${expectedTables} tables`);
+    const totalRows = tables.reduce((sum, t) => sum + t.rows.length, 0);
+    assert.equal(totalRows, expectedRows, `${file} expected ${expectedRows} table rows`);
+    for (const table of tables) {
+      assert.ok(table.label.length > 0, `${file} table must have non-empty accessible label`);
+      for (const row of table.rows) {
+        assert.equal(
+          row.cells.length + 1,
+          table.headers.length,
+          `${file} table row cell count must match headers`,
+        );
+      }
+    }
+  }
+
+  // 2. Malformed pipe line, missing trailing pipe, uneven row widths and h3 headings never throw
+  const edge = [
+    "# Title",
+    "",
+    "### Sub-heading",
+    "",
+    "| Not a real table without separator",
+    "",
+    "## Comparison",
+    "",
+    "| Metric | Col A | Col B",
+    "| --- | --- | ---",
+    "| Short row | only-one",
+    "| Extra row | one | two | overflow",
+    "| Short row | duplicate-label | second",
+  ].join("\n");
+  const parsedEdge = parseNoteBlocks(edge);
+  assert.equal(parsedEdge[0]?.kind, "h1");
+  assert.equal(parsedEdge[1]?.kind, "h3");
+  assert.equal(parsedEdge[2]?.kind, "p");
+  assert.equal(parsedEdge[3]?.kind, "h2");
+  assert.equal(parsedEdge[4]?.kind, "table");
+  if (parsedEdge[4]?.kind === "table") {
+    assert.equal(parsedEdge[4].label, "Comparison");
+    assert.deepEqual(
+      parsedEdge[4].headers.map((h) => h.label),
+      ["Metric", "Col A", "Col B"],
+    );
+    assert.equal(parsedEdge[4].rows.length, 3);
+    assert.equal(parsedEdge[4].rows[0].label, "Short row");
+    assert.deepEqual(
+      parsedEdge[4].rows[0].cells.map((c) => c.value),
+      ["only-one", ""],
+    );
+    assert.equal(parsedEdge[4].rows[1].label, "Extra row");
+    assert.deepEqual(
+      parsedEdge[4].rows[1].cells.map((c) => c.value),
+      ["one", "two"],
+    );
+    assert.equal(parsedEdge[4].rows[2].label, "Short row");
+    assert.notEqual(parsedEdge[4].rows[0].id, parsedEdge[4].rows[2].id);
+    assert.deepEqual(
+      parsedEdge[4].rows[2].cells.map((c) => c.value),
+      ["duplicate-label", "second"],
+    );
+  }
+
+  // 3. Replay age clamping fails closed on NaN/Infinity/out-of-range
+  assert.equal(clampReplayAge(59), 59);
+  assert.equal(clampReplayAge(-10), 0);
+  assert.equal(clampReplayAge(999), 120);
+  assert.equal(clampReplayAge(Number.NaN), 0);
+  assert.equal(clampReplayAge(Number.POSITIVE_INFINITY), 0);
+
+  // 4. Clean 4-segment #systems/<layer>/<zone>/3d normalizes to cutaway mode while preserving legacy //3d
+  const clean3d = parseHashRoute("#systems/cooling/SE/3d");
+  assert.equal(clean3d.section, "systems");
+  assert.equal(clean3d.sub, "cooling");
+  assert.equal(clean3d.item, "SE");
+  assert.equal(clean3d.device, undefined);
+  assert.equal(clean3d.mode, "3d");
+
+  const legacy3d = parseHashRoute("#systems/cooling/SE//3d");
+  assert.equal(legacy3d.section, "systems");
+  assert.equal(legacy3d.mode, "3d");
+
+  const device3d = parseHashRoute("#systems/cooling/SE/L08-AHU/3d");
+  assert.equal(device3d.device, "L08-AHU");
+  assert.equal(device3d.mode, "3d");
+});

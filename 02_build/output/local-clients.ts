@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   buildGreenMarkExport,
   evaluateGreenMarkEvidence,
@@ -15,6 +15,7 @@ import {
   isValidMaintenancePayload,
   type SyntheticMaintenanceRecord,
 } from "./investigation";
+import { fetchLocalJson, validateDownloadFilename } from "./local-fetch";
 import { register } from "./register";
 import {
   evaluateChangiScenario,
@@ -26,6 +27,7 @@ import {
 } from "./transport";
 
 const EXPECTED_REGISTER_JSON = JSON.stringify(register);
+const GEOJSON_CONTENT_TYPES = ["application/geo+json", "application/json"] as const;
 
 export function downloadTextFile(
   filename: string,
@@ -33,16 +35,26 @@ export function downloadTextFile(
   mimeType: string,
   bom = false,
 ): boolean {
+  if (!validateDownloadFilename(filename)) return false;
+  let url: string | null = null;
   try {
     const parts = bom ? ["\uFEFF", content] : [content];
-    const url = URL.createObjectURL(new Blob(parts, { type: mimeType }));
+    url = URL.createObjectURL(new Blob(parts, { type: mimeType }));
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = filename;
     anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+    const createdUrl = url;
+    window.setTimeout(() => URL.revokeObjectURL(createdUrl), 2000);
     return true;
   } catch {
+    if (url) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // Ignore secondary revoke failures when browser storage/URL APIs are unavailable.
+      }
+    }
     return false;
   }
 }
@@ -71,73 +83,62 @@ export function useGreenMarkEvaluation(
 ): GreenMarkClientState {
   const localApi = isLocalHistorianMode();
   const [attempt, setAttempt] = useState(0);
+  const requestKey = `${indicatorId}|${probeId}|${attempt}`;
+  const offlineEvaluation = useMemo(
+    () => (localApi ? null : evaluateGreenMarkEvidence(indicatorId, probeId)),
+    [localApi, indicatorId, probeId],
+  );
   const [state, setState] = useState<{
+    key: string;
     loading: boolean;
     failed: boolean;
     evaluation: GreenMarkEvaluation | null;
-    attempt: number;
-  }>(() =>
-    localApi
-      ? { loading: true, failed: false, evaluation: null, attempt: 0 }
-      : {
-          loading: false,
-          failed: false,
-          evaluation: evaluateGreenMarkEvidence(indicatorId, probeId),
-          attempt: 0,
-        },
-  );
+  }>(() => ({ key: requestKey, loading: true, failed: false, evaluation: null }));
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
-    if (!localApi) {
-      setState({
-        loading: false,
-        failed: false,
-        evaluation: evaluateGreenMarkEvidence(indicatorId, probeId),
-        attempt,
-      });
-      return;
-    }
+    if (!localApi) return;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
     let active = true;
     // Clear prior evaluation while loading or on API loss so stale gates never masquerade as current.
-    setState({ loading: true, failed: false, evaluation: null, attempt });
+    setState({ key: requestKey, loading: true, failed: false, evaluation: null });
     const params = new URLSearchParams({ indicator: indicatorId, probe: probeId });
-    fetch(`/api/v1/green-mark/summary?${params.toString()}`, {
+    fetchLocalJson(`/api/v1/green-mark/summary?${params.toString()}`, {
       signal: controller.signal,
-      redirect: "error",
-      cache: "no-store",
     })
-      .then((res) => {
-        if (!res.ok) throw new Error(`Green Mark API returned ${res.status}`);
-        return res.json();
-      })
       .then((parsed: unknown) => {
         if (!active) return;
         if (!isValidGreenMarkEvaluation(parsed, { indicatorId, probeId })) {
           throw new Error("Green Mark API payload failed contract check");
         }
-        setState({ loading: false, failed: false, evaluation: parsed, attempt });
+        setState({ key: requestKey, loading: false, failed: false, evaluation: parsed });
       })
       .catch(() => {
         if (!active) return;
-        setState({ loading: false, failed: true, evaluation: null, attempt });
-      })
-      .finally(() => window.clearTimeout(timer));
+        setState({ key: requestKey, loading: false, failed: true, evaluation: null });
+      });
     return () => {
       active = false;
-      window.clearTimeout(timer);
       controller.abort();
     };
-  }, [localApi, indicatorId, probeId, attempt]);
+  }, [localApi, indicatorId, probeId, requestKey]);
 
+  if (!localApi) {
+    return {
+      mode: "offline",
+      loading: false,
+      failed: false,
+      evaluation: offlineEvaluation,
+      retry,
+    };
+  }
+  const stale = state.key !== requestKey;
   return {
-    mode: localApi ? "local-api" : "offline",
-    loading: state.loading,
-    failed: state.failed,
-    evaluation: state.evaluation,
+    mode: "local-api",
+    loading: stale ? true : state.loading,
+    failed: stale ? false : state.failed,
+    evaluation: stale ? null : state.evaluation,
     retry,
   };
 }
@@ -153,57 +154,54 @@ export type MaintenanceClientState = Readonly<{
 export function useMaintenanceHistory(): MaintenanceClientState {
   const localApi = isLocalHistorianMode();
   const [attempt, setAttempt] = useState(0);
+  const requestKey = `${attempt}`;
   const [state, setState] = useState<{
+    key: string;
     loading: boolean;
     failed: boolean;
     records: readonly SyntheticMaintenanceRecord[] | null;
-    attempt: number;
-  }>(() =>
-    localApi
-      ? { loading: true, failed: false, records: null, attempt: 0 }
-      : { loading: false, failed: false, records: defaultMaintenanceHistory, attempt: 0 },
-  );
+  }>(() => ({ key: requestKey, loading: true, failed: false, records: null }));
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
-    if (!localApi) {
-      setState({ loading: false, failed: false, records: defaultMaintenanceHistory, attempt });
-      return;
-    }
+    if (!localApi) return;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
     let active = true;
-    setState({ loading: true, failed: false, records: null, attempt });
-    fetch("/api/v1/investigation/maintenance", {
-      signal: controller.signal,
-      redirect: "error",
-      cache: "no-store",
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("Maintenance log request failed");
-        const payload: unknown = await res.json();
+    setState({ key: requestKey, loading: true, failed: false, records: null });
+    fetchLocalJson("/api/v1/investigation/maintenance", { signal: controller.signal })
+      .then((payload: unknown) => {
         if (!isValidMaintenancePayload(payload)) {
           throw new Error("Invalid maintenance payload");
         }
-        if (active) setState({ loading: false, failed: false, records: payload.records, attempt });
+        if (active) {
+          setState({ key: requestKey, loading: false, failed: false, records: payload.records });
+        }
       })
       .catch(() => {
-        if (active) setState({ loading: false, failed: true, records: null, attempt });
-      })
-      .finally(() => window.clearTimeout(timer));
+        if (active) setState({ key: requestKey, loading: false, failed: true, records: null });
+      });
     return () => {
       active = false;
-      window.clearTimeout(timer);
       controller.abort();
     };
-  }, [localApi, attempt]);
+  }, [localApi, requestKey]);
 
+  if (!localApi) {
+    return {
+      mode: "offline",
+      loading: false,
+      failed: false,
+      records: defaultMaintenanceHistory,
+      retry,
+    };
+  }
+  const stale = state.key !== requestKey;
   return {
-    mode: localApi ? "local-api" : "offline",
-    loading: state.loading,
-    failed: state.failed,
-    records: state.records,
+    mode: "local-api",
+    loading: stale ? true : state.loading,
+    failed: stale ? false : state.failed,
+    records: stale ? null : state.records,
     retry,
   };
 }
@@ -223,73 +221,62 @@ export function useChangiEvaluation(
 ): ChangiClientState {
   const localApi = isLocalHistorianMode();
   const [attempt, setAttempt] = useState(0);
+  const requestKey = `${corridorMode}|${scenarioId}|${terminal}|${attempt}`;
+  const offlineEvaluation = useMemo(
+    () => (localApi ? null : evaluateChangiScenario(corridorMode, scenarioId, terminal)),
+    [localApi, corridorMode, scenarioId, terminal],
+  );
   const [state, setState] = useState<{
+    key: string;
     loading: boolean;
     failed: boolean;
     evaluation: TransportEvaluation | null;
-    attempt: number;
-  }>(() =>
-    localApi
-      ? { loading: true, failed: false, evaluation: null, attempt: 0 }
-      : {
-          loading: false,
-          failed: false,
-          evaluation: evaluateChangiScenario(corridorMode, scenarioId, terminal),
-          attempt: 0,
-        },
-  );
+  }>(() => ({ key: requestKey, loading: true, failed: false, evaluation: null }));
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
-    if (!localApi) {
-      setState({
-        loading: false,
-        failed: false,
-        evaluation: evaluateChangiScenario(corridorMode, scenarioId, terminal),
-        attempt,
-      });
-      return;
-    }
+    if (!localApi) return;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
     let active = true;
     // Clear prior evaluation while loading or on API loss so stale gates never masquerade as current.
-    setState({ loading: true, failed: false, evaluation: null, attempt });
+    setState({ key: requestKey, loading: true, failed: false, evaluation: null });
     const params = new URLSearchParams({ mode: corridorMode, scenario: scenarioId, terminal });
-    fetch(`/api/v1/transport/changi?${params.toString()}`, {
+    fetchLocalJson(`/api/v1/transport/changi?${params.toString()}`, {
       signal: controller.signal,
-      redirect: "error",
-      cache: "no-store",
     })
-      .then((res) => {
-        if (!res.ok) throw new Error(`Transport API returned ${res.status}`);
-        return res.json();
-      })
       .then((parsed: unknown) => {
         if (!active) return;
         if (!isValidTransportEvaluation(parsed, { mode: corridorMode, scenarioId, terminal })) {
           throw new Error("Transport API payload failed contract check");
         }
-        setState({ loading: false, failed: false, evaluation: parsed, attempt });
+        setState({ key: requestKey, loading: false, failed: false, evaluation: parsed });
       })
       .catch(() => {
         if (!active) return;
-        setState({ loading: false, failed: true, evaluation: null, attempt });
-      })
-      .finally(() => window.clearTimeout(timer));
+        setState({ key: requestKey, loading: false, failed: true, evaluation: null });
+      });
     return () => {
       active = false;
-      window.clearTimeout(timer);
       controller.abort();
     };
-  }, [localApi, corridorMode, scenarioId, terminal, attempt]);
+  }, [localApi, corridorMode, scenarioId, terminal, requestKey]);
 
+  if (!localApi) {
+    return {
+      mode: "offline",
+      loading: false,
+      failed: false,
+      evaluation: offlineEvaluation,
+      retry,
+    };
+  }
+  const stale = state.key !== requestKey;
   return {
-    mode: localApi ? "local-api" : "offline",
-    loading: state.loading,
-    failed: state.failed,
-    evaluation: state.evaluation,
+    mode: "local-api",
+    loading: stale ? true : state.loading,
+    failed: stale ? false : state.failed,
+    evaluation: stale ? null : state.evaluation,
     retry,
   };
 }
@@ -306,55 +293,29 @@ export type ServiceRegisterClientState = Readonly<{
 export function useServiceRegister(): ServiceRegisterClientState {
   const localApi = isLocalHistorianMode();
   const [attempt, setAttempt] = useState(0);
+  const requestKey = `${attempt}`;
+  const offlineSummary = useMemo(() => (localApi ? null : buildBimGisSummary()), [localApi]);
   const [state, setState] = useState<{
+    key: string;
     loading: boolean;
     failed: boolean;
     model: typeof register | null;
     summary: BimGisSummary | null;
-    attempt: number;
-  }>(() =>
-    localApi
-      ? { loading: true, failed: false, model: null, summary: null, attempt: 0 }
-      : {
-          loading: false,
-          failed: false,
-          model: register,
-          summary: buildBimGisSummary(),
-          attempt: 0,
-        },
-  );
+  }>(() => ({ key: requestKey, loading: true, failed: false, model: null, summary: null }));
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
-    if (!localApi) {
-      setState({
-        loading: false,
-        failed: false,
-        model: register,
-        summary: buildBimGisSummary(),
-        attempt,
-      });
-      return;
-    }
+    if (!localApi) return;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
     let active = true;
-    setState({ loading: true, failed: false, model: null, summary: null, attempt });
-    const opts: RequestInit = {
-      signal: controller.signal,
-      redirect: "error",
-      cache: "no-store",
-    };
+    setState({ key: requestKey, loading: true, failed: false, model: null, summary: null });
     Promise.all([
-      fetch("/api/v1/services.geojson", opts).then(async (res) => {
-        if (!res.ok) throw new Error(`Register API returned ${res.status}`);
-        return res.json();
+      fetchLocalJson("/api/v1/services.geojson", {
+        signal: controller.signal,
+        allowedContentTypes: GEOJSON_CONTENT_TYPES,
       }),
-      fetch("/api/v1/bim-gis/summary", opts).then(async (res) => {
-        if (!res.ok) throw new Error(`BIM/GIS summary API returned ${res.status}`);
-        return res.json();
-      }),
+      fetchLocalJson("/api/v1/bim-gis/summary", { signal: controller.signal }),
     ])
       .then(([nextGeo, nextSummary]: [unknown, unknown]) => {
         if (!active) return;
@@ -366,31 +327,40 @@ export function useServiceRegister(): ServiceRegisterClientState {
           throw new Error("BIM/GIS summary API payload failed contract check");
         }
         setState({
+          key: requestKey,
           loading: false,
           failed: false,
           model: nextGeo as typeof register,
           summary: nextSummary,
-          attempt,
         });
       })
       .catch(() => {
         if (!active) return;
-        setState({ loading: false, failed: true, model: null, summary: null, attempt });
-      })
-      .finally(() => window.clearTimeout(timer));
+        setState({ key: requestKey, loading: false, failed: true, model: null, summary: null });
+      });
     return () => {
       active = false;
-      window.clearTimeout(timer);
       controller.abort();
     };
-  }, [localApi, attempt]);
+  }, [localApi, requestKey]);
 
+  if (!localApi) {
+    return {
+      mode: "offline",
+      loading: false,
+      failed: false,
+      model: register,
+      summary: offlineSummary,
+      retry,
+    };
+  }
+  const stale = state.key !== requestKey;
   return {
-    mode: localApi ? "local-api" : "offline",
-    loading: state.loading,
-    failed: state.failed,
-    model: state.model,
-    summary: state.summary,
+    mode: "local-api",
+    loading: stale ? true : state.loading,
+    failed: stale ? false : state.failed,
+    model: stale ? null : state.model,
+    summary: stale ? null : state.summary,
     retry,
   };
 }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import data from "../../01_evidence/output/live-data.md?raw";
 import green from "../../01_evidence/output/green-mark-evidence.md?raw";
 import travel from "../../01_evidence/output/lta-changi.md?raw";
+import { clampReplayAge, parseNoteBlocks } from "./note";
 import { evaluateReplayCase, REPLAY_CASES, type ReplayCaseId } from "./observation";
 import { HistorianDrilldown } from "./review-historian";
 import { InvestigationDrilldown } from "./review-investigation";
@@ -26,7 +27,7 @@ function Replay() {
           {REPLAY_CASES.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
         </select></label>
         <label>Sample age · {age} s<input aria-label="Sample age" aria-valuetext={`${age} seconds (${age >= 60 ? "expired" : "fresh"})`} type="range" min={0} max={120}
-          value={age} onChange={(e) => setAge(Number(e.target.value))} /></label>
+          value={age} onChange={(e) => setAge(clampReplayAge(Number(e.target.value)))} /></label>
         <output aria-live="polite">{result.state === "accepted" ? `${result.value} ppm · accepted fixture` : `Withheld · ${result.state}`}</output>
       </div>
     </section>
@@ -35,23 +36,17 @@ function Replay() {
 
 // Render only the prose and pipe tables used by the three bundled notes. No HTML injection.
 function Note({ text }: { text: string }) {
-  const blocks = text.replace(/\r/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*|`/g, "").trim().split(/\n{2,}/);
-  let sectionTitle = "";
+  const blocks = parseNoteBlocks(text);
   return <>{blocks.map((block) => {
-    if (block.startsWith("# ")) {
-      sectionTitle = block.slice(2).trim();
-      return <h1 key={block}>{sectionTitle}</h1>;
-    }
-    if (block.startsWith("## ")) {
-      sectionTitle = block.slice(3).trim();
-      return <h2 key={block}>{sectionTitle}</h2>;
-    }
-    if (!block.startsWith("|")) return <p key={block}>{block}</p>;
-    const [head, , ...rows] = block.split("\n").map((row) => row.split("|").slice(1, -1).map((s) => s.trim()));
-    return <table key={block} aria-label={sectionTitle || head.join(" · ")}>
-      <thead><tr>{head.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
-      <tbody>{rows.map(([label, ...values]) => <tr key={label}>
-        <th scope="row">{label}</th>{values.map((v, i) => <td key={head[i+1]} data-label={head[i+1]}>{v}</td>)}
+    if (block.kind === "h1") return <h1 key={block.id}>{block.text}</h1>;
+    if (block.kind === "h2") return <h2 key={block.id}>{block.text}</h2>;
+    if (block.kind === "h3") return <h3 key={block.id}>{block.text}</h3>;
+    if (block.kind === "p") return <p key={block.id}>{block.text}</p>;
+    return <table key={block.id} aria-label={block.label}>
+      <thead><tr>{block.headers.map((col) => <th key={col.id} scope="col">{col.label}</th>)}</tr></thead>
+      <tbody>{block.rows.map((row) => <tr key={row.id}>
+        <th scope="row">{row.label}</th>
+        {row.cells.map((cell) => <td key={cell.id} data-label={cell.header}>{cell.value}</td>)}
       </tr>)}</tbody>
     </table>;
   })}</>;

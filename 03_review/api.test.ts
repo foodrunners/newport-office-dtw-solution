@@ -728,3 +728,86 @@ test("local server rejects dangling/empty query segments and sends Content-Lengt
     assert.equal(res.headers["transfer-encoding"], undefined);
   }
 });
+
+test("local server classifies /api#fragment as JSON API 400, rejects leading-zero numeric at clocks, and fails closed on HTTP Upgrade", async (t) => {
+  const http = await import("node:http");
+  const net = await import("node:net");
+  const { start } = await import("../02_build/output/local.ts");
+  const { server, url } = await start("<!doctype html><head></head><body>ok</body>");
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const parsed = new URL(url);
+  const rawReq = (
+    path: string,
+  ): Promise<{ status: number; body: string; contentType: string | undefined }> =>
+    new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          host: "127.0.0.1",
+          port: Number(parsed.port),
+          method: "GET",
+          path,
+          headers: { Host: parsed.host },
+        },
+        (res) => {
+          let text = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk) => {
+            text += chunk;
+          });
+          res.on("end", () =>
+            resolve({
+              status: res.statusCode ?? 0,
+              body: text,
+              contentType: res.headers["content-type"],
+            }),
+          );
+        },
+      );
+      req.on("error", reject);
+      req.end();
+    });
+
+  // /api#frag must be classified as API and return structured JSON 400
+  const frag = await rawReq("/api#frag");
+  assert.equal(frag.status, 400);
+  assert.match(frag.contentType ?? "", /^application\/json/);
+  assert.deepEqual(JSON.parse(frag.body), { error: "invalid-request-target" });
+
+  // Leading-zero numeric timestamps (except exact "0") must fail closed with 400 invalid-at-clock
+  for (const badAt of ["00", "0000", "01765587600000"]) {
+    const res = await rawReq(
+      `/api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&at=${badAt}`,
+    );
+    assert.equal(res.status, 400, `Expected 400 for at=${badAt}, got ${res.status}`);
+    assert.match(res.contentType ?? "", /^application\/json/);
+    assert.deepEqual(JSON.parse(res.body), { error: "invalid-at-clock" });
+  }
+
+  // Exact "0" remains a valid canonical non-negative epoch ms clock
+  const zeroClock = await rawReq(
+    "/api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&at=0",
+  );
+  assert.equal(zeroClock.status, 200);
+
+  // HTTP Upgrade requests (e.g. WebSocket attempt) must fail closed with HTTP 426 Upgrade Required
+  const upgradeReply = await new Promise<string>((resolve, reject) => {
+    const socket = net.createConnection({ host: "127.0.0.1", port: Number(parsed.port) }, () => {
+      socket.write(
+        `GET /api/v1/services.geojson HTTP/1.1\r\nHost: ${parsed.host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`,
+      );
+    });
+    let raw = "";
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk) => {
+      raw += chunk;
+    });
+    socket.on("end", () => resolve(raw));
+    socket.on("error", reject);
+  });
+  assert.match(upgradeReply, /^HTTP\/1\.1 426 Upgrade Required\r\n/);
+  assert.match(upgradeReply, /\r\nConnection: close\r\n/i);
+  assert.match(upgradeReply, /\r\nContent-Length: 0\r\n/i);
+});

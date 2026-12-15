@@ -462,3 +462,51 @@ test("historian store normalizes lock keys case-insensitively on Windows and ser
   const entries = await readdir(dir);
   assert.equal(entries.filter((name) => name.endsWith(".tmp")).length, 0);
 });
+
+test("historian store rejects injected extra keys and truncated NDJSON missing canonical scenarios", async (t) => {
+  const { mkdtemp, readFile, rm, writeFile } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { openHistorianStore } = await import("../02_build/output/historian-store.ts");
+  const dir = await mkdtemp(resolve(process.cwd(), ".local", "hist-strict-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const baseline = await openHistorianStore({ dir, filename: "baseline.ndjson", rebuild: true });
+  const lines = (await readFile(baseline.filePath, "utf8")).trim().split("\n");
+  assert.ok(lines.length > 5);
+
+  // 1. Extra unexpected property on header line must fail closed
+  const headerObj = JSON.parse(lines[0]) as Record<string, unknown>;
+  const extraHeaderPath = resolve(dir, "extra-header.ndjson");
+  await writeFile(
+    extraHeaderPath,
+    `${[JSON.stringify({ ...headerObj, injected: true }), ...lines.slice(1)].join("\n")}\n`,
+    "utf8",
+  );
+  await assert.rejects(
+    () => openHistorianStore({ dir, filename: "extra-header.ndjson" }),
+    /Corrupt historian store/,
+  );
+
+  // 2. Extra unexpected property on arrival row must fail closed
+  const rowObj = JSON.parse(lines[1]) as Record<string, unknown>;
+  const extraRowPath = resolve(dir, "extra-row.ndjson");
+  await writeFile(
+    extraRowPath,
+    `${[lines[0], JSON.stringify({ ...rowObj, liveTelemetry: true }), ...lines.slice(2)].join("\n")}\n`,
+    "utf8",
+  );
+  await assert.rejects(
+    () => openHistorianStore({ dir, filename: "extra-row.ndjson" }),
+    /Corrupt historian store/,
+  );
+
+  // 3. Truncated NDJSON containing only header + 1 scenario row must fail closed
+  const truncatedPath = resolve(dir, "truncated.ndjson");
+  await writeFile(truncatedPath, `${lines[0]}\n${lines[1]}\n`, "utf8");
+  await assert.rejects(
+    () => openHistorianStore({ dir, filename: "truncated.ndjson" }),
+    /Corrupt historian store/,
+  );
+});

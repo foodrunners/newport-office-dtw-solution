@@ -89,7 +89,7 @@ function validateRawRequestTarget(
 
 function parseClockParam(raw: string | null): number | undefined | null {
   if (raw === null) return undefined;
-  if (/^\d{1,15}$/.test(raw)) {
+  if (/^(?:0|[1-9]\d{0,14})$/.test(raw)) {
     const num = Number(raw);
     return isCanonicalUtcMs(num) ? num : null;
   }
@@ -127,7 +127,7 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
   const handleRequest: RequestListener = (req, res) => {
     const host = `127.0.0.1:${req.socket.localPort}`;
     const rawUrl = req.url ?? "/";
-    const isApiRequest = /^\/api(?:\/|\?|$)/.test(rawUrl);
+    const isApiRequest = /^\/api(?:\/|\?|#|$)/.test(rawUrl);
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Vary", "Origin, Sec-Fetch-Site");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -343,6 +343,11 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
   const server = createServer(handleRequest);
   server.on("checkContinue", handleRequest);
   server.on("checkExpectation", handleRequest);
+  server.on("upgrade", (_req, socket) => {
+    socket.end(
+      "HTTP/1.1 426 Upgrade Required\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+    );
+  });
   server.headersTimeout = 10_000;
   server.requestTimeout = 15_000;
   server.keepAliveTimeout = 5_000;

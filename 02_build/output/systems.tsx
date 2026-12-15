@@ -58,7 +58,7 @@ function DeviceDetail({ device }: {device: Device}) {
 }
 
 function url(layer: Layer, zone: Zone, cutaway: boolean, device?: Device) {
-  return `#systems/${layer}/${zone.id}${device ? `/${device.id}` : cutaway ? "/" : ""}${cutaway ? "/3d" : ""}`;
+  return `#systems/${layer}/${zone.id}${device ? `/${device.id}` : ""}${cutaway ? "/3d" : ""}`;
 }
 
 type Selection = {layerId?: string; zoneId?: string; deviceId?: string; cutaway: boolean};
@@ -72,7 +72,9 @@ export function Systems({layerId, zoneId, deviceId, cutaway}: Selection) {
   const deviceLink = (d: Device) => url(layer, zone, cutaway, d);
   const kinds = [...new Set(route.runs.map((r) => r.kind))];
   const [fit,setFit]=useState(false);
-  const [exportFailed, setExportFailed] = useState(false);
+  const scopeKey = `${layer}|${zone.id}`;
+  const [failedScope, setFailedScope] = useState<string | null>(null);
+  const exportFailed = failedScope === scopeKey;
   const panel=useRef<HTMLElement>(null);
   useEffect(()=>{
     if (deviceId && deviceId === active.id) {
@@ -152,7 +154,7 @@ export function Systems({layerId, zoneId, deviceId, cutaway}: Selection) {
           <button
             type="button"
             className="secondary"
-            onClick={() => setExportFailed(!exportSchedule())}
+            onClick={() => setFailedScope(exportSchedule() ? null : scopeKey)}
           >
             <Download size={16} />Export point list
           </button>

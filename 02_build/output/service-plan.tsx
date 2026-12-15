@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { AirGuide } from "./air-guide";
 import { terraces } from "./architecture";
 import { plate, soften, type Ring } from "./plans";
@@ -94,14 +94,13 @@ function routeBounds(route:Trace){
 }
 export function ServicePlan({ route, active, zoneLink, deviceLink, fit }: PlanProps) {
   const arrows = useRef<SVGGElement>(null);
-  const air = supplyPath(route);
+  const air = useMemo(() => supplyPath(route), [route]);
   const move = useCallback((phase: number) => {
-    const path = supplyPath(route);
-    if (!path) return;
-    airMarkers(path.points, phase).forEach(({x,z,angle}, i) => {
+    if (!air) return;
+    airMarkers(air.points, phase).forEach(({x,z,angle}, i) => {
       arrows.current?.children[i]?.setAttribute("transform", `translate(${x} ${z}) rotate(${angle * 180 / Math.PI})`);
     });
-  }, [route]);
+  }, [air]);
   const devices = [...route.steps, ...route.branches];
   const visibleZones = fit ? [route.zone] : zones;
   const context = visibleZones.filter((z) => z !== route.zone).map((z) => trace(z, route.layer));

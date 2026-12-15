@@ -157,7 +157,12 @@ function Chart({
               : "Reference office day"}
         </span>
       </div>
-      <svg className="lab-chart" viewBox="0 0 600 220">
+      <svg
+        className="lab-chart"
+        viewBox="0 0 600 220"
+        role="img"
+        aria-label={`${trends[metric].label} (${unit}) at ${clock(frame.minute)} SGT: ${display(frame, id)}`}
+      >
         <title>{`${trends[metric].label} (${unit}) · ${clock(frame.minute)} SGT · ${display(frame, id)}`}</title>
         {active && (
           <rect x={x(onset)} y="15" width={x(release) - x(onset)} height="170" fill="#fbead1" />
@@ -342,7 +347,10 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
   }, [scenario, room, minute, metric, navSeq]);
   function seek(t: number) {
     setPlaying(false);
-    setMinute(t);
+    const clamped = Number.isFinite(t)
+      ? Math.max(start, Math.min(end, start + Math.round((t - start) / step) * step))
+      : start;
+    setMinute(clamped);
   }
   const phase =
     scenario === "reference"
@@ -404,7 +412,7 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
         <div className="lab-actions">
           <button
             type="button"
-            disabled={minute === start}
+            disabled={minute <= start}
             aria-label="Previous five minutes"
             onClick={() => seek(minute - step)}
           >
@@ -415,7 +423,7 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
             aria-label={playing ? "Pause" : "Play"}
             aria-pressed={playing}
             onClick={() => {
-              if (minute === end) setMinute(start);
+              if (minute >= end) setMinute(start);
               setPlaying(!playing);
             }}
           >
@@ -423,7 +431,7 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
           </button>
           <button
             type="button"
-            disabled={minute === end}
+            disabled={minute >= end}
             aria-label="Next five minutes"
             onClick={() => seek(minute + step)}
           >
