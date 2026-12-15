@@ -1,6 +1,7 @@
 import { parseCanonicalUtc } from "./observation.ts";
+import { register } from "./register.ts";
 import { source as simulationSource } from "./simulation.ts";
-import type { Layer, Zone } from "./services.ts";
+import { layers, zones, type Layer, type Zone } from "./services.ts";
 
 export const GREEN_MARK_SUMMARY_SCHEMA = "newport.green-mark-summary.v1";
 export const GREEN_MARK_EXPORT_SCHEMA = "newport.green-mark-readiness-export.v1";
@@ -709,8 +710,37 @@ const VALID_METRIC_CHECK_STATUSES = new Set<MetricCheckResult["status"]>([
   "rejected",
 ]);
 
+const VALID_LAYERS = new Set<string>(layers);
+const VALID_ZONES = new Set<string>(zones.map((z) => z.id));
+const VALID_DEVICE_IDS = new Set<string>(register.features.map((f) => f.id));
+
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function isValidRequiredMetricSpec(item: unknown): boolean {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+  const m = item as Record<string, unknown>;
+  return (
+    isNonEmptyString(m.key) &&
+    isNonEmptyString(m.label) &&
+    isNonEmptyString(m.unit) &&
+    isNonEmptyString(m.note)
+  );
+}
+
+function isValidMetricCheckItem(item: unknown): boolean {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+  const c = item as Record<string, unknown>;
+  return (
+    isNonEmptyString(c.key) &&
+    isNonEmptyString(c.label) &&
+    isNonEmptyString(c.expectedUnit) &&
+    isNonEmptyString(c.observed) &&
+    VALID_METRIC_CHECK_STATUSES.has(c.status as MetricCheckResult["status"]) &&
+    isNonEmptyString(c.statusText) &&
+    isNonEmptyString(c.detail)
+  );
 }
 
 export function isValidGreenMarkEvaluation(
@@ -725,6 +755,7 @@ export function isValidGreenMarkEvaluation(
     ev.certificationClaim !== false ||
     typeof ev.schemaValid !== "boolean" ||
     !VALID_GREEN_MARK_STATUSES.has(ev.status as GreenMarkEvidenceStatus) ||
+    ev.schemaValid !== (ev.status === "rehearsal-schema-pass") ||
     !probeById.has(ev.probeId as GreenMarkProbeId) ||
     !isNonEmptyString(ev.probeLabel) ||
     !isNonEmptyString(ev.badgeText) ||
@@ -735,11 +766,15 @@ export function isValidGreenMarkEvaluation(
   if (expected?.probeId && ev.probeId !== expected.probeId) return false;
 
   const ind = ev.indicator as Record<string, unknown> | undefined;
+  const canonicalIndicator =
+    ind && typeof ind === "object" && !Array.isArray(ind)
+      ? indicatorById.get(ind.id as GreenMarkIndicatorId)
+      : undefined;
   if (
     !ind ||
     typeof ind !== "object" ||
     Array.isArray(ind) ||
-    !indicatorById.has(ind.id as GreenMarkIndicatorId) ||
+    !canonicalIndicator ||
     (ind.layer !== "Operational" && ind.layer !== "Managerial") ||
     !isNonEmptyString(ind.name) ||
     !isNonEmptyString(ind.proposedOwner) ||
@@ -749,7 +784,8 @@ export function isValidGreenMarkEvaluation(
     ind.proposedSources.length === 0 ||
     !ind.proposedSources.every(isNonEmptyString) ||
     !Array.isArray(ind.requiredMetrics) ||
-    ind.requiredMetrics.length === 0
+    ind.requiredMetrics.length !== canonicalIndicator.requiredMetrics.length ||
+    !ind.requiredMetrics.every(isValidRequiredMetricSpec)
   ) {
     return false;
   }
@@ -760,9 +796,12 @@ export function isValidGreenMarkEvaluation(
     !route ||
     typeof route !== "object" ||
     Array.isArray(route) ||
-    !isNonEmptyString(route.layer) ||
-    !isNonEmptyString(route.zone) ||
-    !isNonEmptyString(route.deviceId)
+    typeof route.layer !== "string" ||
+    !VALID_LAYERS.has(route.layer) ||
+    typeof route.zone !== "string" ||
+    !VALID_ZONES.has(route.zone) ||
+    typeof route.deviceId !== "string" ||
+    !VALID_DEVICE_IDS.has(route.deviceId)
   ) {
     return false;
   }
@@ -791,21 +830,12 @@ export function isValidGreenMarkEvaluation(
     return false;
   }
 
-  if (!Array.isArray(ev.metricChecks) || ev.metricChecks.length === 0) return false;
-  for (const item of ev.metricChecks) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) return false;
-    const c = item as Record<string, unknown>;
-    if (
-      !isNonEmptyString(c.key) ||
-      !isNonEmptyString(c.label) ||
-      !isNonEmptyString(c.expectedUnit) ||
-      !isNonEmptyString(c.observed) ||
-      !VALID_METRIC_CHECK_STATUSES.has(c.status as MetricCheckResult["status"]) ||
-      !isNonEmptyString(c.statusText) ||
-      !isNonEmptyString(c.detail)
-    ) {
-      return false;
-    }
+  if (
+    !Array.isArray(ev.metricChecks) ||
+    ev.metricChecks.length !== canonicalIndicator.requiredMetrics.length ||
+    !ev.metricChecks.every(isValidMetricCheckItem)
+  ) {
+    return false;
   }
   return true;
 }
@@ -833,16 +863,30 @@ export function validateGreenMarkExport(pack: GreenMarkReadinessExport): {
   if (!indicatorById.has(pack.indicatorId)) {
     errors.push(`Unknown Green Mark indicator "${String(pack.indicatorId)}"`);
   }
+  if (!probeById.has(pack.probeId)) {
+    errors.push(`Unknown Green Mark probe "${String(pack.probeId)}"`);
+  }
+  if (!VALID_GREEN_MARK_STATUSES.has(pack.evaluationStatus)) {
+    errors.push(`Unsupported Green Mark evaluationStatus "${String(pack.evaluationStatus)}"`);
+  }
   if (parseCanonicalUtc(pack.exportedAtUtc) === undefined) {
     errors.push(`Non-canonical exportedAtUtc "${String(pack.exportedAtUtc)}"`);
   }
   if (pack.scopedCoverage?.wholeBuildingValid !== false) {
     errors.push("Study export must keep scopedCoverage.wholeBuildingValid=false");
   }
-  if (!Array.isArray(pack.metricChecks) || pack.metricChecks.length === 0) {
-    errors.push("Study export must list required metric checks");
+  if (
+    !Array.isArray(pack.metricChecks) ||
+    pack.metricChecks.length === 0 ||
+    !pack.metricChecks.every(isValidMetricCheckItem)
+  ) {
+    errors.push("Study export must list valid required metric checks");
   }
-  if (!Array.isArray(pack.rejectionReasons) || pack.rejectionReasons.length === 0) {
+  if (
+    !Array.isArray(pack.rejectionReasons) ||
+    pack.rejectionReasons.length === 0 ||
+    !pack.rejectionReasons.every(isNonEmptyString)
+  ) {
     errors.push("Study export must state explicit rejection or withholding reasons");
   }
   if (typeof pack.notice !== "string" || pack.notice.trim().length === 0) {

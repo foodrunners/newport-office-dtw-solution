@@ -99,7 +99,9 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
   const overlay = model.getObjectByName(level ? "equipment" : "crown");
   let circuits: T.Group | undefined;
   let air: ReturnType<typeof airOverlay>;
+  let disposed = false;
   function focus(view: View) {
+    if (disposed) return;
     mode = view;
     const [x, y, z, bearing, elevation] = views[mode];
     target.set(level >= 10 ? -26 : level > 0 && level <= 5 ? 0 : x, y, z);
@@ -114,6 +116,7 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
     paint();
   }
   function paint() {
+    if (disposed) return;
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (w === 0 || h === 0) return;
@@ -157,6 +160,7 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
     }
   }
   function size() {
+    if (disposed) return;
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (w === 0 || h === 0) return;
@@ -169,6 +173,7 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
   focus(mode);
   size();
   const adjust = (dx: number, dy: number, k = 1) => {
+    if (disposed) return;
     angle += dx;
     if (mode !== "Plan") tilt = T.MathUtils.clamp(tilt + dy, 0.12, 1.55);
     zoom = T.MathUtils.clamp(zoom * k, 0.65, 2.7);
@@ -219,11 +224,11 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
     e.preventDefault();
     adjust(0, 0, e.deltaY > 0 ? 0.92 : 1.09);
   };
-  let disposed = false;
   return {
     adjust,
     focus,
     flag(zone: Zone) {
+      if (disposed) return;
       const node = canvas.parentElement?.querySelector<HTMLElement>(".flag");
       if (node) {
         node.dataset.anchor = `${zone.badge[0]},${top(8)},${zone.badge[1]}`;
@@ -262,6 +267,8 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
         canvas.onpointermove =
         canvas.onlostpointercapture =
           null;
+      circuits = undefined;
+      air = undefined;
       release(scene);
       light.shadow.dispose();
       renderer.dispose();

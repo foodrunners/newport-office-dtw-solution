@@ -12,7 +12,8 @@ export type GeometryIssueCode =
   | "outside-floor-plate"
   | "unmapped-has-geometry"
   | "mapped-missing-geometry"
-  | "invalid-floor";
+  | "invalid-floor"
+  | "duplicate-device-id";
 
 export type GeometryIssue = Readonly<{
   code: GeometryIssueCode;
@@ -67,6 +68,7 @@ export function validateRegisterGeometry(
   const origin = options?.origin ?? reg.origin ?? ORIGIN_LON_LAT;
   const issues: GeometryIssue[] = [];
   const unmappedIds: string[] = [];
+  const seenIds = new Set<string>();
   let mappedCount = 0;
 
   if (!isValidSingaporeOrigin(origin)) {
@@ -79,12 +81,23 @@ export function validateRegisterGeometry(
 
   for (const feature of reg.features) {
     const { id, geometry, properties: p } = feature;
+    if (typeof id !== "string" || id.trim().length === 0 || seenIds.has(id)) {
+      issues.push({
+        code: "duplicate-device-id",
+        deviceId: typeof id === "string" && id.trim().length > 0 ? id : null,
+        detail: `Duplicate or empty device ID "${String(id)}" detected in register`,
+      });
+      continue;
+    }
+    seenIds.add(id);
+
     if (!VALID_FLOORS.has(p.level)) {
       issues.push({
         code: "invalid-floor",
         deviceId: id,
         detail: `Level "${String(p.level)}" is not in the valid Level 8 / Plant study set`,
       });
+      continue;
     }
 
     const loc = p.locationMetresEastSouth;
@@ -100,7 +113,14 @@ export function validateRegisterGeometry(
       continue;
     }
 
-    if (!geometry || !loc || geometry.type !== "Point" || geometry.coordinates.length !== 2) {
+    if (
+      !geometry ||
+      !Array.isArray(loc) ||
+      loc.length !== 2 ||
+      geometry.type !== "Point" ||
+      !Array.isArray(geometry.coordinates) ||
+      geometry.coordinates.length !== 2
+    ) {
       issues.push({
         code: "mapped-missing-geometry",
         deviceId: id,

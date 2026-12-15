@@ -143,3 +143,87 @@ test("synthetic IFC crosswalk resolves mapped, absent and revision-conflict stat
   };
   assert.equal(validateCrosswalkEntries([fakeApproved]).valid, false);
 });
+
+test("geometry validator and IFC crosswalk reject duplicate IDs, non-2D locations, property-set conflicts and stripped summaries", async () => {
+  const { validateRegisterGeometry } = await import("../02_build/output/geometry-validation.ts");
+  const {
+    buildBimGisSummary,
+    defaultIfcCrosswalk,
+    ifcCrosswalkSummary,
+    isValidBimGisSummary,
+    resolveIfcCrosswalk,
+    validateCrosswalkEntries,
+  } = await import("../02_build/output/ifc-crosswalk.ts");
+
+  // 1. Duplicate device IDs fail closed
+  const dup = structuredClone(register);
+  dup.features.push(structuredClone(dup.features[0]));
+  const dupReport = validateRegisterGeometry(dup);
+  assert.equal(dupReport.passed, false);
+  assert.ok(dupReport.issues.some((i) => i.code === "duplicate-device-id"));
+
+  // 2. Non-2D locationMetresEastSouth fails closed
+  const badTuple = structuredClone(register);
+  const vav = badTuple.features.find((f) => f.id === "VAV-SE");
+  assert.ok(vav);
+  (vav.properties as { locationMetresEastSouth: unknown }).locationMetresEastSouth = [-15, 15, 3];
+  const tupleReport = validateRegisterGeometry(badTuple);
+  assert.equal(tupleReport.passed, false);
+  assert.ok(tupleReport.issues.some((i) => i.code === "mapped-missing-geometry" && i.deviceId === "VAV-SE"));
+
+  // 3. Invalid floor is excluded from mappedCount rather than counted as a valid L08 mapped asset
+  const badFloor = structuredClone(register);
+  const ahu = badFloor.features.find((f) => f.id === "L08-AHU");
+  assert.ok(ahu);
+  (ahu.properties as { level: string }).level = "L99";
+  const floorReport = validateRegisterGeometry(badFloor);
+  assert.equal(floorReport.passed, false);
+  assert.equal(floorReport.mappedCount, 34);
+
+  // 4. Two IFC entries differing ONLY in expectedProperties must fail closed as revision-conflict
+  const vavIfc = defaultIfcCrosswalk.find((e) => e.deviceId === "VAV-SE");
+  assert.ok(vavIfc);
+  const propConflict = resolveIfcCrosswalk("VAV-SE", [
+    ...defaultIfcCrosswalk,
+    {
+      ...vavIfc,
+      expectedProperties: ["NominalAirFlowRate"],
+    },
+  ]);
+  assert.equal(propConflict.status, "revision-conflict");
+  assert.equal(propConflict.entry, null);
+  assert.equal(propConflict.conflicts.length, 2);
+
+  // 5. validateCrosswalkEntries rejects blank metadata or empty/blank expectedProperties
+  assert.equal(
+    validateCrosswalkEntries([{ ...defaultIfcCrosswalk[0], ifcClass: "   " }]).valid,
+    false,
+  );
+  assert.equal(
+    validateCrosswalkEntries([{ ...defaultIfcCrosswalk[0], modelRevision: "" }]).valid,
+    false,
+  );
+  assert.equal(
+    validateCrosswalkEntries([{ ...defaultIfcCrosswalk[0], propertySet: "  " }]).valid,
+    false,
+  );
+  assert.equal(
+    validateCrosswalkEntries([{ ...defaultIfcCrosswalk[0], expectedProperties: [] }]).valid,
+    false,
+  );
+  assert.equal(
+    validateCrosswalkEntries([{ ...defaultIfcCrosswalk[0], expectedProperties: ["   "] }]).valid,
+    false,
+  );
+
+  // 6. isValidBimGisSummary rejects tampered empty/stripped crosswalks and whitespace properties
+  const stripped = {
+    ...buildBimGisSummary(),
+    ifcCrosswalk: ifcCrosswalkSummary([]),
+  };
+  assert.equal(isValidBimGisSummary(stripped), false);
+
+  const blankPropSummary = structuredClone(buildBimGisSummary());
+  (blankPropSummary.ifcCrosswalk.entries[0] as { ifcClass: string }).ifcClass = "   ";
+  assert.equal(isValidBimGisSummary(blankPropSummary), false);
+});

@@ -63,7 +63,8 @@ const clamp = (x: number, low: number, high: number) => Math.min(high, Math.max(
 const capacity = { NW: 32, NE: 38, SW: 34, SE: 42 };
 
 export function clock(minute: number) {
-  return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+  const safe = Number.isFinite(minute) ? Math.max(0, Math.round(minute)) : 0;
+  return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
 }
 function presence(hour: number) {
   if (hour < 8 || hour >= 19) return 0;
@@ -171,7 +172,8 @@ export function formatSimulationDayCsv(day: readonly Frame[]): string {
   const rows = ["source,scenario,seed,utc,sgt,point,role,unit,quality,value"];
   for (const frame of day) {
     for (const { id, role, unit } of schedule) {
-      const { quality, value } = frame.points[id];
+      const sample = frame.points[id] ?? { value: null, quality: "missing" as const };
+      const { quality, value } = sample;
       const fields = [
         source,
         frame.scenario,

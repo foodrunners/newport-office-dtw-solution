@@ -351,6 +351,9 @@ export function validateMaintenanceHistory(records: readonly SyntheticMaintenanc
     if (parseCanonicalUtc(record.loggedAtUtc) === undefined) {
       errors.push(`Record "${record.recordId}" has non-canonical UTC timestamp "${record.loggedAtUtc}"`);
     }
+    if (typeof record.summary !== "string" || record.summary.trim().length === 0) {
+      errors.push(`Record "${record.recordId}" must provide a non-empty summary`);
+    }
     for (const key of Object.keys(record)) {
       if (FORBIDDEN_ACTION_KEYS.has(key)) {
         errors.push(`Record "${record.recordId}" carries forbidden control/dispatch field "${key}"`);
@@ -390,7 +393,9 @@ export function isValidMaintenancePayload(
     p.readOnly !== true ||
     p.autoDispatch !== false ||
     p.acknowledgementEnabled !== false ||
-    !Array.isArray(p.records)
+    p.valid !== true ||
+    !Array.isArray(p.records) ||
+    p.count !== p.records.length
   ) {
     return false;
   }

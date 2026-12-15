@@ -150,14 +150,30 @@ export function validateCrosswalkEntries(entries: readonly SyntheticIfcEntry[]):
     if (!registerDeviceIds.has(entry.deviceId)) {
       errors.push(`Unknown deviceId "${entry.deviceId}"`);
     }
+    if (typeof entry.ifcClass !== "string" || entry.ifcClass.trim().length === 0) {
+      errors.push(`Entry for "${entry.deviceId}" must specify a non-empty ifcClass`);
+    }
     if (!SYNTHETIC_REF_PATTERN.test(entry.syntheticRef)) {
       errors.push(`Crosswalk ref "${entry.syntheticRef}" must use SYNTHETIC-IFC- prefix (never invent real GlobalIds)`);
+    }
+    if (typeof entry.modelRevision !== "string" || entry.modelRevision.trim().length === 0) {
+      errors.push(`Entry for "${entry.deviceId}" must specify a non-empty modelRevision`);
     }
     if (entry.provenance !== "synthetic-study") {
       errors.push(`Entry for "${entry.deviceId}" must declare provenance "synthetic-study"`);
     }
     if (entry.approvedPlacement !== false) {
       errors.push(`Entry for "${entry.deviceId}" must keep approvedPlacement=false`);
+    }
+    if (typeof entry.propertySet !== "string" || entry.propertySet.trim().length === 0) {
+      errors.push(`Entry for "${entry.deviceId}" must specify a non-empty propertySet`);
+    }
+    if (
+      !Array.isArray(entry.expectedProperties) ||
+      entry.expectedProperties.length === 0 ||
+      !entry.expectedProperties.every((p) => typeof p === "string" && p.trim().length > 0)
+    ) {
+      errors.push(`Entry for "${entry.deviceId}" must list at least one non-empty expected property`);
     }
   }
   return { valid: errors.length === 0, errors };
@@ -178,14 +194,17 @@ export function resolveIfcCrosswalk(
     };
   }
 
-  // Deduplicate identical entries; withhold as revision-conflict if any revision, class, or ref disagrees.
+  // Deduplicate identical entries; withhold as revision-conflict if any revision, class, ref, property set or property list disagrees.
   const distinct = new Map<string, SyntheticIfcEntry>();
   for (const m of matches) {
-    const key = `${m.modelRevision}|${m.ifcClass}|${m.syntheticRef}|${m.propertySet}`;
+    const propsKey = [...m.expectedProperties].sort().join(",");
+    const key = `${m.modelRevision}|${m.ifcClass}|${m.syntheticRef}|${m.propertySet}|${propsKey}`;
     distinct.set(key, m);
   }
   const unique = Array.from(distinct.values()).sort((a, b) =>
-    `${a.modelRevision}|${a.syntheticRef}`.localeCompare(`${b.modelRevision}|${b.syntheticRef}`),
+    `${a.modelRevision}|${a.syntheticRef}|${a.expectedProperties.join(",")}`.localeCompare(
+      `${b.modelRevision}|${b.syntheticRef}|${b.expectedProperties.join(",")}`,
+    ),
   );
 
   if (unique.length > 1) {
@@ -244,17 +263,19 @@ function isSyntheticIfcEntry(raw: unknown): raw is SyntheticIfcEntry {
   const r = raw as Record<string, unknown>;
   return (
     typeof r.deviceId === "string" &&
+    r.deviceId.trim().length > 0 &&
     typeof r.ifcClass === "string" &&
-    r.ifcClass.length > 0 &&
+    r.ifcClass.trim().length > 0 &&
     typeof r.syntheticRef === "string" &&
     typeof r.modelRevision === "string" &&
-    r.modelRevision.length > 0 &&
+    r.modelRevision.trim().length > 0 &&
     r.provenance === "synthetic-study" &&
     r.approvedPlacement === false &&
     typeof r.propertySet === "string" &&
-    r.propertySet.length > 0 &&
+    r.propertySet.trim().length > 0 &&
     Array.isArray(r.expectedProperties) &&
-    r.expectedProperties.every((p) => typeof p === "string" && p.length > 0)
+    r.expectedProperties.length > 0 &&
+    r.expectedProperties.every((p) => typeof p === "string" && p.trim().length > 0)
   );
 }
 
@@ -302,10 +323,14 @@ export function isValidBimGisSummary(raw: unknown): raw is BimGisSummary {
   }
   const entries = x.entries as SyntheticIfcEntry[];
   const expectedCrosswalk = ifcCrosswalkSummary(entries);
+  const canonicalCrosswalk = ifcCrosswalkSummary(defaultIfcCrosswalk);
   return (
     expectedCrosswalk.valid &&
+    entries.length === defaultIfcCrosswalk.length &&
     x.mappedCount === expectedCrosswalk.mappedCount &&
+    x.mappedCount === canonicalCrosswalk.mappedCount &&
     x.absentCount === expectedCrosswalk.absentCount &&
+    x.absentCount === canonicalCrosswalk.absentCount &&
     x.conflictCount === expectedCrosswalk.conflictCount &&
     x.totalDevices === expectedCrosswalk.totalDevices
   );

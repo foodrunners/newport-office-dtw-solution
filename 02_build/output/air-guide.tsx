@@ -1,5 +1,5 @@
 import { Pause, Play } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supplyPath, type Trace } from "./services";
 
 // Opt in even without prefers-reduced-motion. The arrow clock is deliberately
@@ -7,9 +7,12 @@ import { supplyPath, type Trace } from "./services";
 export function AirGuide({ route, move }: { route: Trace; move: (phase: number) => void }) {
   const [playing, setPlaying] = useState(false);
   const phase = useRef(0);
-  const path = supplyPath(route);
+  const path = useMemo(() => supplyPath(route), [route]);
   useEffect(() => {
-    if (!supplyPath(route)) return;
+    if (!path) {
+      setPlaying(false);
+      return;
+    }
     move(phase.current);
     if (!playing) return;
     let last = performance.now();
@@ -24,7 +27,7 @@ export function AirGuide({ route, move }: { route: Trace; move: (phase: number) 
       frame = requestAnimationFrame(step);
     }
     return () => cancelAnimationFrame(frame);
-  }, [playing, move, route]);
+  }, [playing, move, path]);
   if (!path) return null;
   const Icon = playing ? Pause : Play;
   return (

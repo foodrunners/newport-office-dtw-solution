@@ -41,7 +41,9 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
   const [focusZone, setFocusZone] = useState<Zone["id"]>(initial.zone);
   const [minute, setMinute] = useState<number>(initial.minute);
   const [showAllMaint, setShowAllMaint] = useState(false);
-  const [exportError, setExportError] = useState("");
+  const exportScopeKey = `${scenario}:${focusZone}:${minute}`;
+  const [exportFailure, setExportFailure] = useState<{ key: string; message: string } | null>(null);
+  const exportError = exportFailure?.key === exportScopeKey ? exportFailure.message : "";
 
   // Read-only synthetic maintenance history: fetched from local API on loopback, bundled offline.
   const maint = useMaintenanceHistory();
@@ -54,11 +56,9 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
     setScenario(next.scenario);
     setFocusZone(next.zone);
     setMinute(next.minute);
-    setExportError("");
   }, [selected, zone, layer]);
 
   const updateSelection = (nextScenario: Scenario, nextZone: Zone["id"], nextMinute: number) => {
-    setExportError("");
     setScenario(nextScenario);
     setFocusZone(nextZone);
     setMinute(nextMinute);
@@ -100,10 +100,13 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
             className="secondary"
             disabled={maintRecords === null || maintFailed}
             onClick={() => {
-              setExportError(
+              setExportFailure(
                 exportInvestigation(report)
-                  ? ""
-                  : "Export failed validation or browser download was blocked.",
+                  ? null
+                  : {
+                      key: exportScopeKey,
+                      message: "Export failed validation or browser download was blocked.",
+                    },
               );
             }}
           >

@@ -48,12 +48,13 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
     () => resolveGreenMarkIndicator(selected).id,
   );
   const [probeId, setProbeId] = useState<GreenMarkProbeId>(() => resolveGreenMarkProbe(probe));
-  const [exportError, setExportError] = useState("");
+  const exportScopeKey = `${indicatorId}:${probeId}`;
+  const [exportFailure, setExportFailure] = useState<{ key: string; message: string } | null>(null);
+  const exportError = exportFailure?.key === exportScopeKey ? exportFailure.message : "";
 
   useEffect(() => {
     setIndicatorId(resolveGreenMarkIndicator(selected).id);
     setProbeId(resolveGreenMarkProbe(probe));
-    setExportError("");
   }, [selected, probe]);
 
   const { mode, loading, failed, evaluation, retry } = useGreenMarkEvaluation(indicatorId, probeId);
@@ -102,10 +103,13 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
                 disabled={!evaluation || failed}
                 onClick={() => {
                   if (!evaluation) return;
-                  setExportError(
+                  setExportFailure(
                     downloadReadinessPack(evaluation)
-                      ? ""
-                      : "Export failed validation or browser download was blocked.",
+                      ? null
+                      : {
+                          key: exportScopeKey,
+                          message: "Export failed validation or browser download was blocked.",
+                        },
                   );
                 }}
               >
@@ -134,7 +138,6 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
                 value={indicatorId}
                 onChange={(e) => {
                   const next = e.target.value as GreenMarkIndicatorId;
-                  setExportError("");
                   setIndicatorId(next);
                   location.hash = `green/${next}/${probeId}`;
                 }}
@@ -153,7 +156,6 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
                 value={probeId}
                 onChange={(e) => {
                   const next = e.target.value as GreenMarkProbeId;
-                  setExportError("");
                   setProbeId(next);
                   location.hash = `green/${indicatorId}/${next}`;
                 }}

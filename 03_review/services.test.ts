@@ -143,3 +143,18 @@ test('cutaway displays exactly the selected floor path and its zonal footprint',
     for(const run of t.runs)assert.ok(overlay.getObjectByName(`${run.from}/${run.to}`));
   }
 });
+
+test('airMarkers wraps negative phases cleanly and fails closed on non-finite phases or short paths',async()=>{
+  const {airMarkers}=await import('../02_build/output/services.ts');
+  const line: [number, number][] = [[0, 0], [10, 0]];
+  assert.deepEqual(airMarkers([], 0), []);
+  assert.deepEqual(airMarkers([[0, 0]], 0), []);
+  assert.deepEqual(airMarkers(line, Number.NaN), []);
+  assert.deepEqual(airMarkers(line, Number.POSITIVE_INFINITY), []);
+  const wrapped = airMarkers(line, -2);
+  assert.ok(wrapped.length >= 3);
+  for (const marker of wrapped) {
+    assert.ok(Number.isFinite(marker.x) && Number.isFinite(marker.z) && Number.isFinite(marker.angle));
+    assert.ok(marker.x >= 0 && marker.x <= 10, `Expected marker x in [0, 10], got ${marker.x}`);
+  }
+});

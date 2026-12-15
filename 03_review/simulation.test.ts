@@ -101,3 +101,19 @@ test("loss of observation is not zero flow or off; recovery preserves physical h
   assert.deepEqual(gap[60].points["HX.ENERGY"], ref[60].points["HX.ENERGY"]);
   assert.deepEqual(gap[66].points, ref[66].points);
 });
+
+test("simulation clock and CSV exporter handle non-finite/negative minutes and missing point entries cleanly", async () => {
+  const { clock, formatSimulationDayCsv, simulate } = await engine();
+  assert.equal(clock(Number.NaN), "00:00");
+  assert.equal(clock(Number.POSITIVE_INFINITY), "00:00");
+  assert.equal(clock(-5), "00:00");
+  assert.equal(clock(660.4), "11:00");
+  assert.equal(clock(665), "11:05");
+
+  const partialFrame = structuredClone(simulate("reference")[0]);
+  delete partialFrame.points["L08-IAQ.CO2"];
+  const csv = formatSimulationDayCsv([partialFrame]);
+  const co2Line = csv.split("\r\n").find((line) => line.includes('"L08-IAQ.CO2"'));
+  assert.ok(co2Line, "Expected L08-IAQ.CO2 row in CSV");
+  assert.ok(co2Line.endsWith(',"missing",""'), `Expected explicit missing row, got: ${co2Line}`);
+});

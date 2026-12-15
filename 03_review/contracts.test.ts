@@ -916,3 +916,133 @@ test("parseNoteBlocks parses bundled evidence notes safely, handles malformed ta
   assert.equal(device3d.device, "L08-AHU");
   assert.equal(device3d.mode, "3d");
 });
+
+test("Green Mark, Transport and Maintenance validators enforce deep route, schema, breakdown, UTC, count and summary invariants", async () => {
+  const {
+    buildGreenMarkExport,
+    evaluateGreenMarkEvidence,
+    isValidGreenMarkEvaluation,
+    validateGreenMarkExport,
+  } = await import("../02_build/output/green-mark.ts");
+  const {
+    buildChangiExport,
+    evaluateChangiScenario,
+    isValidTransportEvaluation,
+    validateChangiExport,
+  } = await import("../02_build/output/transport.ts");
+  const {
+    defaultMaintenanceHistory,
+    isValidMaintenancePayload,
+    maintenanceSummary,
+    validateMaintenanceHistory,
+  } = await import("../02_build/output/investigation.ts");
+
+  // 1. Green Mark deep validation
+  const gmValid = evaluateGreenMarkEvidence("iaq", "unconnected");
+  assert.equal(isValidGreenMarkEvaluation(gmValid, { indicatorId: "iaq", probeId: "unconnected" }), true);
+
+  const gmBadLayer = structuredClone(gmValid);
+  (gmBadLayer.indicator.primaryRoute as { layer: string }).layer = "javascript:alert(1)";
+  assert.equal(isValidGreenMarkEvaluation(gmBadLayer), false);
+
+  const gmBadZone = structuredClone(gmValid);
+  (gmBadZone.indicator.primaryRoute as { zone: string }).zone = "XX";
+  assert.equal(isValidGreenMarkEvaluation(gmBadZone), false);
+
+  const gmBadDevice = structuredClone(gmValid);
+  (gmBadDevice.indicator.primaryRoute as { deviceId: string }).deviceId = "../../etc";
+  assert.equal(isValidGreenMarkEvaluation(gmBadDevice), false);
+
+  assert.equal(isValidGreenMarkEvaluation({ ...gmValid, schemaValid: true }), false);
+  const gmRehearsal = evaluateGreenMarkEvidence("iaq", "synthetic-rehearsal");
+  assert.equal(isValidGreenMarkEvaluation({ ...gmRehearsal, schemaValid: false }), false);
+  assert.equal(
+    isValidGreenMarkEvaluation({ ...gmValid, metricChecks: gmValid.metricChecks.slice(0, 1) }),
+    false,
+  );
+  const gmBadReqMetrics = structuredClone(gmValid);
+  (gmBadReqMetrics.indicator as unknown as { requiredMetrics: unknown[] }).requiredMetrics = [null];
+  assert.equal(isValidGreenMarkEvaluation(gmBadReqMetrics), false);
+
+  const gmExport = buildGreenMarkExport(gmValid, "2026-12-15T12:00:00.000Z");
+  assert.equal(validateGreenMarkExport(gmExport).valid, true);
+  assert.equal(
+    validateGreenMarkExport({ ...gmExport, probeId: "unknown" as typeof gmExport.probeId }).valid,
+    false,
+  );
+  assert.equal(
+    validateGreenMarkExport({
+      ...gmExport,
+      evaluationStatus: "certified" as typeof gmExport.evaluationStatus,
+    }).valid,
+    false,
+  );
+  assert.equal(validateGreenMarkExport({ ...gmExport, rejectionReasons: ["   "] }).valid, false);
+  assert.equal(
+    validateGreenMarkExport({
+      ...gmExport,
+      metricChecks: [null as unknown as (typeof gmExport.metricChecks)[number]],
+    }).valid,
+    false,
+  );
+
+  // 2. Changi Transport deep validation
+  const trvValid = evaluateChangiScenario("rail", "fictional-rehearsal-complete", "T3");
+  assert.equal(
+    isValidTransportEvaluation(trvValid, {
+      mode: "rail",
+      scenarioId: "fictional-rehearsal-complete",
+      terminal: "T3",
+    }),
+    true,
+  );
+  assert.equal(isValidTransportEvaluation({ ...trvValid, evaluatedAtUtc: "not-a-timestamp" }), false);
+  assert.equal(isValidTransportEvaluation({ ...trvValid, suppressionReasons: [] }), false);
+  assert.equal(isValidTransportEvaluation({ ...trvValid, suppressionReasons: ["  "] }), false);
+  assert.equal(isValidTransportEvaluation({ ...trvValid, breakdown: {} }), false);
+  assert.equal(isValidTransportEvaluation({ ...trvValid, rehearsalMinutes: -5 }), false);
+  assert.equal(isValidTransportEvaluation({ ...trvValid, passedLegCount: 1 }), false);
+
+  const trvNegLeg = structuredClone(trvValid);
+  (trvNegLeg.legs[0] as { durationMinutes: number }).durationMinutes = -2;
+  assert.equal(isValidTransportEvaluation(trvNegLeg), false);
+
+  const trvBadAge = structuredClone(trvValid);
+  (trvBadAge.legs[0] as { ageSeconds: number }).ageSeconds = -1;
+  assert.equal(isValidTransportEvaluation(trvBadAge), false);
+
+  const trvBadMaxAge = structuredClone(trvValid);
+  (trvBadMaxAge.legs[0] as { maxAgeSeconds: number }).maxAgeSeconds = 0;
+  assert.equal(isValidTransportEvaluation(trvBadMaxAge), false);
+
+  const trvBadObsUtc = structuredClone(trvValid);
+  (trvBadObsUtc.legs[0] as { observedAtUtc: string }).observedAtUtc = "yesterday";
+  assert.equal(isValidTransportEvaluation(trvBadObsUtc), false);
+
+  const trvExport = buildChangiExport(trvValid, "2026-12-15T12:00:00.000Z");
+  assert.equal(validateChangiExport(trvExport).valid, true);
+  assert.equal(
+    validateChangiExport({ ...trvExport, mode: "bus" as typeof trvExport.mode }).valid,
+    false,
+  );
+  assert.equal(
+    validateChangiExport({ ...trvExport, terminal: "T9" as typeof trvExport.terminal }).valid,
+    false,
+  );
+  assert.equal(
+    validateChangiExport({ ...trvExport, status: "live-ok" as typeof trvExport.status }).valid,
+    false,
+  );
+  assert.equal(
+    validateChangiExport({ ...trvExport, evaluatedAtUtc: "invalid" }).valid,
+    false,
+  );
+
+  // 3. Maintenance history summary & payload parity validation
+  const badSummaryRec = { ...defaultMaintenanceHistory[0], summary: "   " };
+  assert.equal(validateMaintenanceHistory([badSummaryRec]).valid, false);
+  const maintPayload = maintenanceSummary();
+  assert.equal(isValidMaintenancePayload(maintPayload), true);
+  assert.equal(isValidMaintenancePayload({ ...maintPayload, valid: false }), false);
+  assert.equal(isValidMaintenancePayload({ ...maintPayload, count: maintPayload.count + 1 }), false);
+});

@@ -130,7 +130,7 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
   const [pointId, setPointId] = useState<string>(() => resolvePoint(zone));
   const [peerId, setPeerId] = useState<string>(() => defaultPeerPoint(resolvePoint(zone)));
   const [checkpointId, setCheckpointId] = useState<string>(() => resolveCheckpoint(resolveScenario(selected), layer));
-  const [exportError, setExportError] = useState("");
+  const [exportFailure, setExportFailure] = useState<{ key: string; message: string } | null>(null);
 
   useEffect(() => {
     const nextScenario = resolveScenario(selected);
@@ -139,11 +139,12 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
     setPointId(nextPoint);
     setPeerId((prev) => (prev === nextPoint ? defaultPeerPoint(nextPoint) : prev));
     setCheckpointId(resolveCheckpoint(nextScenario, layer));
-    setExportError("");
   }, [selected, zone, layer]);
 
   const meta = scenarioById.get(scenario) ?? historianScenarios[0];
   const checkpoint = meta.checkpoints.find((c) => c.id === checkpointId) ?? meta.checkpoints[0];
+  const exportScopeKey = `${scenario}:${pointId}:${peerId}:${checkpoint.id}`;
+  const exportError = exportFailure?.key === exportScopeKey ? exportFailure.message : "";
   const { mode, loading, failed, primary, peer, retry } = useHistorianReads(
     scenario,
     pointId,
@@ -173,10 +174,13 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
             disabled={!primary || failed}
             onClick={() => {
               if (!primary) return;
-              setExportError(
+              setExportFailure(
                 saveSyntheticJson(scenario, primary)
-                  ? ""
-                  : "Export failed validation or browser download was blocked.",
+                  ? null
+                  : {
+                      key: exportScopeKey,
+                      message: "Export failed validation or browser download was blocked.",
+                    },
               );
             }}
           >

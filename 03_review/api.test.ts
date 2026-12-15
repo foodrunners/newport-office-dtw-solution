@@ -811,3 +811,44 @@ test("local server classifies /api#fragment as JSON API 400, rejects leading-zer
   assert.match(upgradeReply, /\r\nConnection: close\r\n/i);
   assert.match(upgradeReply, /\r\nContent-Length: 0\r\n/i);
 });
+
+test("local server fails closed on HTTP CONNECT, frames clientError cleanly and caps maxHeadersCount", async (t) => {
+  const net = await import("node:net");
+  const { start } = await import("../02_build/output/local.ts");
+  const { server, url } = await start("<!doctype html><head></head><body>ok</body>");
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  assert.equal(server.maxHeadersCount, 64);
+
+  const parsed = new URL(url);
+  const rawSocketReply = (payload: string): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const socket = net.createConnection({ host: "127.0.0.1", port: Number(parsed.port) }, () => {
+        socket.write(payload);
+      });
+      let raw = "";
+      socket.setEncoding("utf8");
+      socket.on("data", (chunk) => {
+        raw += chunk;
+      });
+      socket.on("end", () => resolve(raw));
+      socket.on("error", reject);
+    });
+
+  // HTTP CONNECT tunnel attempts must fail closed with 405 Method Not Allowed
+  const connectReply = await rawSocketReply(
+    `CONNECT example.com:443 HTTP/1.1\r\nHost: ${parsed.host}\r\n\r\n`,
+  );
+  assert.match(connectReply, /^HTTP\/1\.1 405 Method Not Allowed\r\n/);
+  assert.match(connectReply, /\r\nAllow: GET, HEAD\r\n/i);
+  assert.match(connectReply, /\r\nConnection: close\r\n/i);
+  assert.match(connectReply, /\r\nContent-Length: 0\r\n/i);
+
+  // Malformed raw HTTP framing triggers explicit 400 Bad Request with Content-Length: 0
+  const malformedReply = await rawSocketReply("NOT_HTTP_AT_ALL\r\n\r\n");
+  assert.match(malformedReply, /^HTTP\/1\.1 400 Bad Request\r\n/);
+  assert.match(malformedReply, /\r\nConnection: close\r\n/i);
+  assert.match(malformedReply, /\r\nContent-Length: 0\r\n/i);
+});

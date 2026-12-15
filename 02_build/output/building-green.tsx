@@ -15,7 +15,9 @@ import {
 export function SelectedGreenIndicator() {
   const [indicatorId, setIndicatorId] = useState<GreenMarkIndicatorId>("iaq");
   const [probeId, setProbeId] = useState<GreenMarkProbeId>("unconnected");
-  const [exportError, setExportError] = useState("");
+  const exportScopeKey = `${indicatorId}:${probeId}`;
+  const [exportFailure, setExportFailure] = useState<{ key: string; message: string } | null>(null);
+  const exportError = exportFailure?.key === exportScopeKey ? exportFailure.message : "";
   const { mode, loading, failed, evaluation, retry } = useGreenMarkEvaluation(indicatorId, probeId);
   const ind = evaluation?.indicator ?? resolveGreenMarkIndicator(indicatorId);
 
@@ -35,7 +37,6 @@ export function SelectedGreenIndicator() {
           aria-label="Selected Green Mark indicator"
           value={indicatorId}
           onChange={(e) => {
-            setExportError("");
             setIndicatorId(e.target.value as GreenMarkIndicatorId);
           }}
         >
@@ -49,7 +50,6 @@ export function SelectedGreenIndicator() {
           aria-label="Green Mark evidence test"
           value={probeId}
           onChange={(e) => {
-            setExportError("");
             setProbeId(e.target.value as GreenMarkProbeId);
           }}
         >
@@ -102,10 +102,13 @@ export function SelectedGreenIndicator() {
           disabled={!evaluation || failed}
           onClick={() => {
             if (!evaluation) return;
-            setExportError(
+            setExportFailure(
               downloadReadinessPack(evaluation)
-                ? ""
-                : "Export failed validation or browser download was blocked.",
+                ? null
+                : {
+                    key: exportScopeKey,
+                    message: "Export failed validation or browser download was blocked.",
+                  },
             );
           }}
         >

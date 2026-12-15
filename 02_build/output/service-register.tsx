@@ -29,7 +29,9 @@ export function Register({ selected, zone, layer }: Selection) {
   const local = mode === "local-api";
   const [query, setQuery] = useState("");
   const [conflictProbe, setConflictProbe] = useState(false);
-  const [exportError, setExportError] = useState("");
+  const exportScopeKey = `${selected || "L08-AHU"}:${query}:${conflictProbe}`;
+  const [exportFailure, setExportFailure] = useState<{ key: string; message: string } | null>(null);
+  const exportError = exportFailure?.key === exportScopeKey ? exportFailure.message : "";
 
   const geometry = useMemo(
     () => (summary ? summary.geometry : model ? validateRegisterGeometry(model) : null),
@@ -88,8 +90,13 @@ export function Register({ selected, zone, layer }: Selection) {
           type="button"
           className="secondary"
           onClick={() => {
-            setExportError(
-              save(model) ? "" : "Export failed validation or browser download was blocked.",
+            setExportFailure(
+              save(model)
+                ? null
+                : {
+                    key: exportScopeKey,
+                    message: "Export failed validation or browser download was blocked.",
+                  },
             );
           }}
         >

@@ -50,7 +50,8 @@ async function ensureRealSubdirectory(dirPath: string): Promise<void> {
 
   // Verify the deepest existing ancestor stays inside real .local before mkdir creates anything.
   let probe = dirPath;
-  while (probe !== LOCAL_ROOT) {
+  const localRootKey = storeLockKey(LOCAL_ROOT);
+  while (storeLockKey(probe) !== localRootKey) {
     try {
       const st = await lstat(probe);
       if (st.isSymbolicLink() || !st.isDirectory()) {

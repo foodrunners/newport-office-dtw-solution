@@ -1459,8 +1459,28 @@ export function validateChangiExport(pack: ChangiTransportExport): {
   if (parseCanonicalUtc(pack.exportedAtUtc) === undefined) {
     errors.push(`Non-canonical exportedAtUtc "${String(pack.exportedAtUtc)}"`);
   }
+  if (parseCanonicalUtc(pack.evaluatedAtUtc) === undefined) {
+    errors.push(`Non-canonical evaluatedAtUtc "${String(pack.evaluatedAtUtc)}"`);
+  }
+  if (pack.mode !== "rail" && pack.mode !== "road") {
+    errors.push(`Unsupported Changi transport mode "${String(pack.mode)}"`);
+  }
+  if (!terminalById.has(pack.terminal)) {
+    errors.push(`Unknown Changi terminal "${String(pack.terminal)}"`);
+  }
+  if (!VALID_ITINERARY_STATUSES.has(pack.status)) {
+    errors.push(`Unsupported Changi itinerary status "${String(pack.status)}"`);
+  }
   if (pack.status !== "fictional-rehearsal-pass" && (pack.rehearsalMinutes !== null || pack.breakdown !== null)) {
     errors.push("Suppressed transport export must keep rehearsalMinutes=null and breakdown=null");
+  }
+  if (
+    pack.status === "fictional-rehearsal-pass" &&
+    (typeof pack.rehearsalMinutes !== "number" ||
+      !Number.isFinite(pack.rehearsalMinutes) ||
+      pack.rehearsalMinutes < 0)
+  ) {
+    errors.push("Fictional rehearsal export must carry non-negative finite rehearsalMinutes");
   }
   if (!Array.isArray(pack.legs) || pack.legs.length !== pack.requiredLegCount) {
     errors.push("Study export leg count must match requiredLegCount");
@@ -1555,12 +1575,15 @@ export function isValidTransportEvaluation(
     p.busExpansionDeferred !== true ||
     p.liveEtaMinutes !== null ||
     typeof p.badgeText !== "string" ||
-    p.badgeText.length === 0 ||
+    p.badgeText.trim().length === 0 ||
     typeof p.status !== "string" ||
     !VALID_ITINERARY_STATUSES.has(p.status) ||
     typeof p.evaluatedAtUtc !== "string" ||
+    parseCanonicalUtc(p.evaluatedAtUtc) === undefined ||
     typeof p.evaluatedAtSgt !== "string" ||
+    p.evaluatedAtSgt.trim().length === 0 ||
     typeof p.nextAction !== "string" ||
+    p.nextAction.trim().length === 0 ||
     typeof p.requiredLegCount !== "number" ||
     !Number.isInteger(p.requiredLegCount) ||
     p.requiredLegCount <= 0 ||
@@ -1569,7 +1592,8 @@ export function isValidTransportEvaluation(
     p.passedLegCount < 0 ||
     p.passedLegCount > p.requiredLegCount ||
     !Array.isArray(p.suppressionReasons) ||
-    !p.suppressionReasons.every((r) => typeof r === "string") ||
+    p.suppressionReasons.length === 0 ||
+    !p.suppressionReasons.every((r) => typeof r === "string" && r.trim().length > 0) ||
     !Array.isArray(p.legs) ||
     p.legs.length !== p.requiredLegCount
   ) {
@@ -1577,18 +1601,47 @@ export function isValidTransportEvaluation(
   }
 
   if (p.status === "fictional-rehearsal-pass") {
-    if (typeof p.rehearsalMinutes !== "number" || !Number.isFinite(p.rehearsalMinutes)) return false;
+    if (
+      p.passedLegCount !== p.requiredLegCount ||
+      typeof p.rehearsalMinutes !== "number" ||
+      !Number.isFinite(p.rehearsalMinutes) ||
+      p.rehearsalMinutes < 0
+    ) {
+      return false;
+    }
     if (!p.breakdown || typeof p.breakdown !== "object" || Array.isArray(p.breakdown)) return false;
+    const b = p.breakdown as Record<string, unknown>;
+    if (
+      typeof b.walkMinutes !== "number" ||
+      !Number.isFinite(b.walkMinutes) ||
+      b.walkMinutes < 0 ||
+      typeof b.waitMinutes !== "number" ||
+      !Number.isFinite(b.waitMinutes) ||
+      b.waitMinutes < 0 ||
+      typeof b.transferMinutes !== "number" ||
+      !Number.isFinite(b.transferMinutes) ||
+      b.transferMinutes < 0 ||
+      typeof b.travelMinutes !== "number" ||
+      !Number.isFinite(b.travelMinutes) ||
+      b.travelMinutes < 0 ||
+      typeof b.flightAllowanceNote !== "string" ||
+      b.flightAllowanceNote.trim().length === 0
+    ) {
+      return false;
+    }
   } else if (p.rehearsalMinutes !== null || p.breakdown !== null) {
     return false;
   }
 
+  let actualPassedLegs = 0;
   for (const leg of p.legs) {
     if (!leg || typeof leg !== "object" || Array.isArray(leg)) return false;
     const l = leg as Record<string, unknown>;
     if (
       typeof l.id !== "string" ||
+      l.id.trim().length === 0 ||
       typeof l.label !== "string" ||
+      l.label.trim().length === 0 ||
       typeof l.component !== "string" ||
       typeof l.modalityBadge !== "string" ||
       typeof l.status !== "string" ||
@@ -1599,11 +1652,23 @@ export function isValidTransportEvaluation(
     ) {
       return false;
     }
+    if (l.observedAtUtc !== null && (typeof l.observedAtUtc !== "string" || parseCanonicalUtc(l.observedAtUtc) === undefined)) {
+      return false;
+    }
+    if (l.ageSeconds !== null && (typeof l.ageSeconds !== "number" || !Number.isFinite(l.ageSeconds) || l.ageSeconds < 0)) {
+      return false;
+    }
+    if (l.maxAgeSeconds !== null && (typeof l.maxAgeSeconds !== "number" || !Number.isFinite(l.maxAgeSeconds) || l.maxAgeSeconds <= 0)) {
+      return false;
+    }
     if (l.status === "fictional-pass") {
-      if (typeof l.durationMinutes !== "number" || !Number.isFinite(l.durationMinutes)) return false;
+      actualPassedLegs += 1;
+      if (typeof l.durationMinutes !== "number" || !Number.isFinite(l.durationMinutes) || l.durationMinutes < 0) {
+        return false;
+      }
     } else if (l.durationMinutes !== null) {
       return false;
     }
   }
-  return true;
+  return actualPassedLegs === p.passedLegCount;
 }

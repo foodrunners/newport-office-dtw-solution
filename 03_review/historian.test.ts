@@ -510,3 +510,35 @@ test("historian store rejects injected extra keys and truncated NDJSON missing c
     /Corrupt historian store/,
   );
 });
+
+test("historian store handles drive-letter case-variant disposable .local paths cleanly on Windows", async (t) => {
+  const { randomBytes } = await import("node:crypto");
+  const { rm } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { openHistorianStore } = await import("../02_build/output/historian-store.ts");
+
+  const canonicalSubdir = resolve(
+    process.cwd(),
+    ".local",
+    `hist-drive-case-${randomBytes(4).toString("hex")}`,
+    "nested",
+  );
+  const cleanupRoot = resolve(canonicalSubdir, "..");
+  t.after(async () => {
+    await rm(cleanupRoot, { recursive: true, force: true });
+  });
+
+  // Invert Windows drive letter case (e.g. C:\... -> c:\...) when creating a new nested .local subdir
+  const variantDir =
+    process.platform === "win32" && /^[A-Z]:/.test(canonicalSubdir)
+      ? `${canonicalSubdir[0].toLowerCase()}${canonicalSubdir.slice(1)}`
+      : canonicalSubdir;
+
+  const store = await openHistorianStore({
+    dir: variantDir,
+    filename: "case-drive.ndjson",
+    rebuild: true,
+  });
+  assert.ok(store.recordCount > 0);
+  assert.equal(store.readPoint("recovery", "L08-IAQ.CO2").current.state, "missing");
+});

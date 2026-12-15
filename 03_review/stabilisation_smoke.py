@@ -460,6 +460,30 @@ with sync_playwright() as p:
         finally:
             conn.close()
 
+        # Raw HTTP CONNECT and malformed clientError framing must fail closed cleanly
+        import socket as _sock
+        with _sock.create_connection((parsed_base.hostname or "127.0.0.1", parsed_base.port or 80), timeout=5) as s:
+            s.sendall(f"CONNECT example.com:443 HTTP/1.1\r\nHost: {parsed_base.netloc}\r\n\r\n".encode("ascii"))
+            connect_raw = b""
+            while True:
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                connect_raw += chunk
+        connect_txt = connect_raw.decode("utf-8", errors="replace")
+        assert connect_txt.startswith("HTTP/1.1 405 Method Not Allowed\r\n"), f"Unexpected CONNECT reply: {connect_txt!r}"
+        assert "\r\nAllow: GET, HEAD\r\n" in connect_txt, connect_txt
+        with _sock.create_connection((parsed_base.hostname or "127.0.0.1", parsed_base.port or 80), timeout=5) as s:
+            s.sendall(b"NOT_HTTP_AT_ALL\r\n\r\n")
+            bad_raw = b""
+            while True:
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                bad_raw += chunk
+        bad_txt = bad_raw.decode("utf-8", errors="replace")
+        assert bad_txt.startswith("HTTP/1.1 400 Bad Request\r\n"), f"Unexpected clientError reply: {bad_txt!r}"
+
         lctx = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
         lpage = lctx.new_page()
         lpage.route("**/api/v1/services.geojson", lambda r: r.abort())
@@ -1056,6 +1080,59 @@ with sync_playwright() as p:
     expect(sim_chart).to_have_attribute("role", "img")
     sim_label = sim_chart.get_attribute("aria-label") or ""
     assert "11:00 SGT" in sim_label and "ppm" in sim_label, f"Unexpected simulation chart aria-label: {sim_label!r}"
+
+    # Session 14 — AirGuide stays opt-in after switching away from cooling; scoped export alerts clear on selection/hash change
+    qpage.goto(uri + "#building/8/cooling/SE", wait_until="load")
+    b_air_btn = qpage.locator(".air-guide button")
+    expect(b_air_btn).to_have_attribute("aria-pressed", "false")
+    b_air_btn.click()
+    expect(b_air_btn).to_have_attribute("aria-pressed", "true")
+    qpage.get_by_role("link", name="Electrical", exact=True).click()
+    expect(qpage.locator(".air-guide")).to_have_count(0)
+    qpage.get_by_role("link", name="Cooling", exact=True).click()
+    expect(qpage.locator(".air-guide button")).to_have_attribute("aria-pressed", "false")
+
+    # Historian: changing Compare point clears stale export error alert
+    qpage.goto(uri + "#review/historian/recovery/L08-IAQ.CO2", wait_until="load")
+    qpage.evaluate("""() => {
+      window.__origCreateObjUrl = URL.createObjectURL;
+      URL.createObjectURL = () => { throw new Error("Simulated blob failure"); };
+    }""")
+    qpage.get_by_role("button", name="Export synthetic JSON").click()
+    expect(qpage.locator('.hist-drill .alert[role="alert"]')).to_be_visible()
+    qpage.evaluate("""() => {
+      if (window.__origCreateObjUrl) URL.createObjectURL = window.__origCreateObjUrl;
+    }""")
+    qpage.locator('select[aria-label="Compare point"]').select_option("L08-IAQ.TEMP")
+    expect(qpage.locator('.hist-drill .alert[role="alert"]')).to_have_count(0)
+
+    # Travel: hash navigation while mounted clears stale export error alert
+    qpage.goto(uri + "#review/travel/rail/unconnected/T3", wait_until="load")
+    qpage.evaluate("""() => {
+      window.__origCreateObjUrl = URL.createObjectURL;
+      URL.createObjectURL = () => { throw new Error("Simulated blob failure"); };
+    }""")
+    qpage.get_by_role("button", name="Export readiness JSON").click()
+    expect(qpage.locator('.trv-gate .alert[role="alert"]')).to_be_visible()
+    qpage.evaluate("""() => {
+      if (window.__origCreateObjUrl) URL.createObjectURL = window.__origCreateObjUrl;
+    }""")
+    qpage.goto(uri + "#review/travel/road/unconnected/T1", wait_until="load")
+    expect(qpage.locator('.trv-gate .alert[role="alert"]')).to_have_count(0)
+
+    # Service Register: selecting a different device clears stale export error alert
+    qpage.goto(uri + "#review/assets/L08-AHU", wait_until="load")
+    qpage.evaluate("""() => {
+      window.__origCreateObjUrl = URL.createObjectURL;
+      URL.createObjectURL = () => { throw new Error("Simulated blob failure"); };
+    }""")
+    qpage.get_by_role("button", name="Export GeoJSON").click()
+    expect(qpage.locator('.alert[role="alert"]')).to_be_visible()
+    qpage.evaluate("""() => {
+      if (window.__origCreateObjUrl) URL.createObjectURL = window.__origCreateObjUrl;
+    }""")
+    qpage.locator('.device-index a[href="#review/assets/VAV-SE"]').click()
+    expect(qpage.locator('.alert[role="alert"]')).to_have_count(0)
 
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()

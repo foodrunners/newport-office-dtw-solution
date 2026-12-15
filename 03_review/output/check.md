@@ -1,5 +1,18 @@
 pass
-# Review · Queue 6 loopback Upgrade/clock & strict NDJSON schema hardening, shared Content-Type fetcher, zero-stale-frame hooks, safe Markdown note parser & Systems/Playback polish
+# Review · Queue 6 loopback CONNECT/clientError & Windows case-path fix, deep BIM/GIS/Green Mark/Transport/Maintenance/Services/Simulation contract hardening & scoped UI/WebGL polish
+
+- `npm run check` (80 files linted with 0 warnings, strict TypeScript, 121/121 Node tests, `dist/index.html` SHA-256 `72fdcbbf2b446dc68d5ab5628b0f4327f53390359852b9dbd90eecf222429c50`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in Node unit/API tests (`03_review/{api,historian,bim_gis,contracts,services,simulation}.test.ts`):
+  - Loopback rejects HTTP `CONNECT` (`405 Method Not Allowed`, `Allow: GET, HEAD`, `Connection: close`, `Content-Length: 0`), frames malformed `clientError` sockets deterministically (`400 Bad Request`, `Connection: close`, `Content-Length: 0`), and caps `server.maxHeadersCount === 64`.
+  - Disposable historian store opens and rebuilds drive-letter case-variant `.local/` paths cleanly on Windows without false confinement errors.
+  - Geometry validation rejects duplicate device IDs, non-2D `locationMetresEastSouth` tuples, and invalid-floor inflation of `mappedCount`; IFC crosswalk detects property-list-only conflicts, rejects blank metadata/properties, and rejects stripped/empty BIM/GIS summaries.
+  - Deep Green Mark, Changi Transport, and Maintenance validators reject tampered `primaryRoute` values, `schemaValid`/`status` contradictions, metric count mismatches, invalid UTC timestamps, empty/blank `suppressionReasons`, malformed `breakdown` payloads, negative leg durations/ages, mismatched `passedLegCount`, blank maintenance summaries, and payload `valid`/`count` mismatches.
+  - `airMarkers` wraps negative phases cleanly and fails closed on non-finite/short paths; simulation `clock` and CSV export handle non-finite/negative/fractional minutes and missing point entries cleanly without throwing.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - Live loopback subprocess rejects raw HTTP `CONNECT` (`405`) and malformed `clientError` (`400`) cleanly.
+  - `AirGuide` stays strictly opt-in (`aria-pressed="false"`) after switching from Cooling to Electrical and back to Cooling; stale export failure alerts clear automatically on Compare point changes in Historian, hash navigation in Changi Travel, and device switches in Service Register.
+
+## Queue 6 loopback Upgrade/fragment/clock & strict NDJSON schema hardening, shared Content-Type fetcher, zero-stale-frame hooks, safe Markdown note parser & Systems/Playback polish
 
 - `npm run check` (80 files linted with 0 warnings, strict TypeScript, 115/115 Node tests, `dist/index.html` SHA-256 `57f418aaa1787474255c0574cd80aeafdbefa13d84bd5bca4294594cf0e7f917`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in Node unit/API tests (`03_review/{api,historian,contracts}.test.ts`):

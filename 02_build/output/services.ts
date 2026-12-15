@@ -120,6 +120,7 @@ export function supplyPath(route: Trace) {
 // Equal distances along the polyline, not equal times per segment. One
 // illustrative phase drives both renderers; this is not a flow rate.
 export function airMarkers(points: XY[], phase: number) {
+  if (!Number.isFinite(phase) || points.length < 2) return [];
   let length = 0;
   const spans = points.slice(1).map(([u, v], i) => {
     const [x, z] = points[i];
@@ -127,11 +128,12 @@ export function airMarkers(points: XY[], phase: number) {
     length += Math.hypot(u - x, v - z);
     return { x, z, start, end: length, angle: Math.atan2(v - z, u - x) };
   });
-  if (!length) return [];
+  if (!Number.isFinite(length) || length <= 0) return [];
+  const normalizedPhase = ((phase % length) + length) % length;
   const count = Math.max(3, Math.round(length / 4.5));
   return Array.from({ length: count }, (_, i) => {
-    const at = (phase + (i * length) / count) % length;
-    const span = spans.find((s) => at < s.end) ?? spans[0];
+    const at = (normalizedPhase + (i * length) / count) % length;
+    const span = spans.find((s) => at < s.end) ?? spans[spans.length - 1];
     const d = at - span.start;
     return { x: span.x + d * Math.cos(span.angle), z: span.z + d * Math.sin(span.angle), angle: span.angle };
   });

@@ -84,11 +84,12 @@ export function TravelGate({
     evaluation: ev,
     retry,
   } = useChangiEvaluation(mode, scenarioId, terminal);
-  const [exportError, setExportError] = useState("");
+  const exportScopeKey = `${mode}:${scenarioId}:${terminal}`;
+  const [exportFailure, setExportFailure] = useState<{ key: string; message: string } | null>(null);
+  const exportError = exportFailure?.key === exportScopeKey ? exportFailure.message : "";
   const localApi = clientMode === "local-api";
 
   const handleModeChange = (nextMode: TransportMode) => {
-    setExportError("");
     const meta = changiScenarios.find((s) => s.id === scenarioId);
     const nextScenario: TransportScenarioId =
       meta && !meta.appliesTo.includes(nextMode) ? "unconnected" : scenarioId;
@@ -98,7 +99,6 @@ export function TravelGate({
   };
 
   const handleScenarioChange = (nextScenario: TransportScenarioId) => {
-    setExportError("");
     const meta = changiScenarios.find((s) => s.id === nextScenario);
     const nextMode: TransportMode = meta && !meta.appliesTo.includes(mode) ? meta.defaultMode : mode;
     setMode(nextMode);
@@ -107,7 +107,6 @@ export function TravelGate({
   };
 
   const handleTerminalChange = (nextTerminal: ChangiTerminal) => {
-    setExportError("");
     setTerminal(nextTerminal);
     location.hash = `review/travel/${mode}/${scenarioId}/${nextTerminal}`;
   };
@@ -132,10 +131,13 @@ export function TravelGate({
             disabled={!ev || failed}
             onClick={() => {
               if (!ev) return;
-              setExportError(
+              setExportFailure(
                 downloadChangiPack(ev)
-                  ? ""
-                  : "Export failed validation or browser download was blocked.",
+                  ? null
+                  : {
+                      key: exportScopeKey,
+                      message: "Export failed validation or browser download was blocked.",
+                    },
               );
             }}
           >
