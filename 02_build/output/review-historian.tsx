@@ -278,7 +278,14 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
           <div>
             <b>Historian API unavailable.</b>
             <p>The read-only loopback historian endpoint could not be reached. No fallback value is shown.</p>
-            <button type="button" className="secondary" onClick={retry}>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setExportFailure(null);
+                retry();
+              }}
+            >
               <RefreshCw size={15} /> Retry
             </button>
           </div>
@@ -305,7 +312,11 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
               </p>
               <p className="muted">
                 Observed UTC: <code>{primary.current.observedAt ?? "—"}</code> · Receipt UTC:{" "}
-                <code>{primary.current.receivedAt ? new Date(primary.current.receivedAt).toISOString() : "—"}</code>
+                <code>
+                  {primary.current.receivedAt !== null
+                    ? new Date(primary.current.receivedAt).toISOString()
+                    : "—"}
+                </code>
               </p>
             </div>
             {cmp && peer && (
@@ -363,8 +374,8 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
                     <small>{b.observedAt}</small>
                   </th>
                   <td data-label="Earliest receipt">
-                    {formatSgt(b.receivedAt)} (+{Math.round(b.delayMs / 1000)} s)
-                    {b.late ? " · Late" : ""}
+                    {formatSgt(b.receivedAt)} ({b.delayMs >= 0 ? "+" : ""}
+                    {Math.round(b.delayMs / 1000)} s){b.late ? " · Late" : ""}
                   </td>
                   <td data-label="State & quality">
                     {stateLabel(b.state)} ({b.quality})
@@ -395,7 +406,7 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
                       Received <code>{new Date(a.receivedAt).toISOString()}</code> → Observed{" "}
                       <code>{a.observedAt ?? "—"}</code> · outcome <b>{a.outcome}</b>
                       {a.quality ? ` (${a.quality})` : ""}
-                      {a.revision ? ` · rev ${a.revision}` : ""}
+                      {a.revision !== null ? ` · rev ${a.revision}` : ""}
                       {a.reason ? ` · ${a.reason}` : ""}
                     </li>
                   );

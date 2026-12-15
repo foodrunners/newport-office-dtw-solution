@@ -22,7 +22,7 @@ export function SelectedGreenIndicator() {
   const ind = evaluation?.indicator ?? resolveGreenMarkIndicator(indicatorId);
 
   return (
-    <section className="b-gm-selected" aria-label="Selected Green Mark indicator">
+    <section className="b-gm-selected" aria-label="Green Mark indicator readiness">
       <div className="between">
         <h2>Green Mark · Selected indicator</h2>
         <span className="b-gm-pill">No certification claim</span>
@@ -67,7 +67,14 @@ export function SelectedGreenIndicator() {
           <div>
             <b>Green Mark API unavailable.</b>
             <p>Check the local read-only server. Prior readiness outputs have been cleared.</p>
-            <button type="button" className="secondary" onClick={retry}>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setExportFailure(null);
+                retry();
+              }}
+            >
               <RefreshCw size={14} /> Retry
             </button>
           </div>

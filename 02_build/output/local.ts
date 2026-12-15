@@ -344,11 +344,19 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
   server.on("checkContinue", handleRequest);
   server.on("checkExpectation", handleRequest);
   server.on("upgrade", (_req, socket) => {
+    if (!socket.writable) {
+      socket.destroy();
+      return;
+    }
     socket.end(
       "HTTP/1.1 426 Upgrade Required\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
     );
   });
   server.on("connect", (_req, socket) => {
+    if (!socket.writable) {
+      socket.destroy();
+      return;
+    }
     socket.end(
       "HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
     );

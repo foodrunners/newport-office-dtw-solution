@@ -152,6 +152,7 @@ export function ZoneHistorian({ zone, deviceId }: { zone: Zone; deviceId?: strin
     peerPointId,
     checkpoint.at,
   );
+  const comparableUnit = Boolean(peer && primary?.mapping?.unit === peer.mapping?.unit);
 
   return (
     <section className="b-hist" aria-label="Level 8 synthetic historian">
@@ -220,8 +221,8 @@ export function ZoneHistorian({ zone, deviceId }: { zone: Zone; deviceId?: strin
               <code>{primary.current.nativeTag}</code>
             </p>
             <p className="b-hist-meta">
-              Obs: {primary.current.observedAt ? formatSgt(primary.current.observedAt) : "—"} · Rcpt:{" "}
-              {primary.current.receivedAt ? formatSgt(primary.current.receivedAt) : "—"} · Age:{" "}
+              Obs: {primary.current.observedAt !== null ? formatSgt(primary.current.observedAt) : "—"} · Rcpt:{" "}
+              {primary.current.receivedAt !== null ? formatSgt(primary.current.receivedAt) : "—"} · Age:{" "}
               {primary.current.ageMs !== null ? `${Math.round(primary.current.ageMs / 1000)} s` : "—"} /{" "}
               {Math.round(primary.current.maxAgeMs / 1000)} s
             </p>
@@ -231,16 +232,18 @@ export function ZoneHistorian({ zone, deviceId }: { zone: Zone; deviceId?: strin
           <HistorianChart
             primary={primary}
             peer={peer}
-            comparableUnit={Boolean(peer && primary.mapping?.unit === peer.mapping?.unit)}
+            comparableUnit={comparableUnit}
           />
 
           <div className="b-hist-legend">
             <span>
               <i className="solid" /> {primaryPointId}
             </span>
-            <span>
-              <i className="dashed" /> {peerPointId}
-            </span>
+            {comparableUnit && (
+              <span>
+                <i className="dashed" /> {peerPointId}
+              </span>
+            )}
             <span>
               <i className="gap" /> Gap / withheld
             </span>

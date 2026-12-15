@@ -9,7 +9,7 @@ export function ZoneLinks({ zone, level, layer }: { zone: Zone; level: number; l
         <a
           href={`#building/${level}/${layer ?? "zone"}/${z.id}`}
           key={z.id}
-          aria-current={zone === z ? "true" : undefined}
+          aria-current={zone.id === z.id ? "true" : undefined}
           title={z.name}
         >
           {z.id}

@@ -851,4 +851,40 @@ test("local server fails closed on HTTP CONNECT, frames clientError cleanly and 
   assert.match(malformedReply, /^HTTP\/1\.1 400 Bad Request\r\n/);
   assert.match(malformedReply, /\r\nConnection: close\r\n/i);
   assert.match(malformedReply, /\r\nContent-Length: 0\r\n/i);
+
+  // Non-writable sockets emitted on upgrade/connect destroy cleanly instead of writing to a closed socket
+  for (const eventName of ["upgrade", "connect"] as const) {
+    let ended = false;
+    let destroyed = false;
+    const fakeSocket = {
+      writable: false,
+      end: () => {
+        ended = true;
+      },
+      destroy: () => {
+        destroyed = true;
+      },
+    };
+    server.emit(eventName, {}, fakeSocket, Buffer.alloc(0));
+    assert.equal(ended, false, `${eventName} must not write to non-writable socket`);
+    assert.equal(destroyed, true, `${eventName} must destroy non-writable socket`);
+  }
+
+  // Historian canonical ISO at= succeeds while non-canonical ISO (missing .000 or offset) fails closed
+  const okIso = await fetch(
+    `${url}api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&at=2026-12-13T01:03:05.000Z`,
+  );
+  assert.equal(okIso.status, 200);
+  const okBody = (await okIso.json()) as { current: { state: string; value: number } };
+  assert.equal(okBody.current.state, "accepted");
+  assert.equal(okBody.current.value, 672);
+
+  for (const badIso of ["2026-12-13T01:03:05Z", "2026-12-13T09:03:05.000+08:00"]) {
+    const res = await fetch(
+      `${url}api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&at=${encodeURIComponent(badIso)}`,
+    );
+    assert.equal(res.status, 400);
+    const body = (await res.json()) as { error: string };
+    assert.equal(body.error, "invalid-at-clock");
+  }
 });

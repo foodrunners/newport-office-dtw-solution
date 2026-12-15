@@ -1,5 +1,18 @@
 pass
-# Review · Queue 6 loopback CONNECT/clientError & Windows case-path fix, deep BIM/GIS/Green Mark/Transport/Maintenance/Services/Simulation contract hardening & scoped UI/WebGL polish
+# Review · Queue 6 Historian deep validation/formatting, store reserved-dir & fetcher same-origin guards, and Historian/Green Mark/Investigation UI accessibility & state polish
+
+- `npm run check` (80 files linted with 0 warnings, strict TypeScript, 123/123 Node tests, `dist/index.html` SHA-256 `e8556cc7cb6713781e0e78deb3b08be01e366c646abedd2ed3c4f564498aaa0c`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in Node unit/API tests (`03_review/{historian,contracts,api}.test.ts`):
+  - `formatSgt` fails closed (`"—"`) on out-of-range finite ms (`8_640_000_000_000_000`, `-1`) while formatting epoch `0` as `08:00:00 SGT`; `formatValue` fails closed (`"—"`) on `NaN` / `Infinity`.
+  - `isValidHistorianRead` rejects expired or dateless `"accepted"` reads, premature `"stale"` reads, `ageMs` drift, duplicate/unsorted `series` timestamps, bucket unit mismatches, and malformed `arrivals` (`revision: 0`, invalid `observedAt`); `openHistorianStore` rejects Windows reserved device names (`CON`, `NUL`, `aux.dir`, `COM1`) in `.local/` subdirectory segments.
+  - `fetchLocalJson` rejects external, protocol-relative (`//`), backslash (`/\`), and non-relative URLs without calling `fetchFn`, normalizes non-finite/non-positive `timeoutMs` safely, and `validateDownloadFilename` rejects hidden dotfiles (`.env`, `.hidden.json`, `.bashrc`).
+  - `local.ts` destroys non-writable sockets cleanly on `upgrade` and `connect` instead of writing to closed sockets, accepts canonical ISO UTC `at=` timestamps on `/api/v1/historian/points`, and rejects non-canonical ISO formats (`400 invalid-at-clock`).
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - `#building/8/cooling/SE/VAV-SE` hides `.b-hist-legend i.dashed` (`0` elements) when peer units are incompatible (`VAV-SE.FLOW` `L/s` vs `L08-IAQ.CO2` `ppm`), while `#building/8/cooling/SE/L08-AHU` (compatible `ppm` vs `ppm`) renders the dashed peer swatch (`1` element).
+  - Building's `<section class="b-gm-selected">` and `<select aria-label="Selected Green Mark indicator">` expose distinct accessible labels and `get_by_label("Selected Green Mark indicator")` resolves uniquely to 1 element.
+  - `#review/investigation/fan/SE/660` marks `"Fan proof vs command echo"` `aria-pressed="true"`, clears it to `aria-pressed="false"` when switching Focus zone to `NW`, and restores `SE` + `aria-pressed="true"` on click.
+
+## Queue 6 loopback CONNECT/clientError & Windows case-path fix, deep BIM/GIS/Green Mark/Transport/Maintenance/Services/Simulation contract hardening & scoped UI/WebGL polish
 
 - `npm run check` (80 files linted with 0 warnings, strict TypeScript, 121/121 Node tests, `dist/index.html` SHA-256 `72fdcbbf2b446dc68d5ab5628b0f4327f53390359852b9dbd90eecf222429c50`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in Node unit/API tests (`03_review/{api,historian,bim_gis,contracts,services,simulation}.test.ts`):

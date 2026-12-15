@@ -26,7 +26,7 @@ export function validateDownloadFilename(filename: string): boolean {
   if (filename.length === 0 || filename.length > 180) return false;
   if (filename !== filename.trim()) return false;
   if (filename === "." || filename === ".." || filename.includes("..")) return false;
-  if (filename.endsWith(".")) return false;
+  if (filename.startsWith(".") || filename.endsWith(".")) return false;
   if (hasControlChar(filename) || INVALID_FILENAME_CHAR.test(filename)) return false;
   if (WINDOWS_RESERVED_FILENAME.test(filename)) return false;
   return true;
@@ -43,12 +43,24 @@ export async function fetchLocalJson(
   url: string,
   options: FetchLocalJsonOptions = {},
 ): Promise<unknown> {
+  if (
+    typeof url !== "string" ||
+    !url.startsWith("/") ||
+    url.startsWith("//") ||
+    url.startsWith("/\\")
+  ) {
+    throw new Error("Local API URL must be a same-origin relative path");
+  }
   const {
     signal,
     timeoutMs = DEFAULT_LOOPBACK_TIMEOUT_MS,
     allowedContentTypes = ["application/json"],
     fetchFn = fetch,
   } = options;
+  const safeTimeoutMs =
+    typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0
+      ? Math.min(timeoutMs, 60_000)
+      : DEFAULT_LOOPBACK_TIMEOUT_MS;
   const controller = new AbortController();
   const onExternalAbort = () => controller.abort();
   if (signal) {
@@ -58,7 +70,7 @@ export async function fetchLocalJson(
       signal.addEventListener("abort", onExternalAbort, { once: true });
     }
   }
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(), safeTimeoutMs);
   try {
     const response = await fetchFn(url, {
       signal: controller.signal,

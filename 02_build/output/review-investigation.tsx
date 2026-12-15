@@ -130,7 +130,9 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
             key={preset.id}
             type="button"
             className="secondary"
-            aria-pressed={scenario === preset.scenario && minute === preset.minute}
+            aria-pressed={
+              scenario === preset.scenario && focusZone === preset.zone && minute === preset.minute
+            }
             onClick={() => updateSelection(preset.scenario, preset.zone, preset.minute)}
           >
             {preset.label}
@@ -376,7 +378,10 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
                 <button
                   type="button"
                   className="secondary"
-                  onClick={maint.retry}
+                  onClick={() => {
+                    setExportFailure(null);
+                    maint.retry();
+                  }}
                 >
                   <RefreshCw size={14} /> Retry
                 </button>

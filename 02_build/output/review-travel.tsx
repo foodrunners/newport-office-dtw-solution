@@ -204,7 +204,14 @@ export function TravelGate({
             rather than displaying stale data. Restart <code>npm start</code> or open the standalone
             offline HTML.
           </p>
-          <button type="button" className="secondary" onClick={retry}>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setExportFailure(null);
+              retry();
+            }}
+          >
             <RefreshCw size={14} /> Retry
           </button>
         </div>

@@ -49,7 +49,14 @@ export function Register({ selected, zone, layer }: Selection) {
             No stale fallback has been shown. Check the local server and rebuild if the model changed.
           </p>
         </div>
-        <button className="secondary" type="button" onClick={retry}>
+        <button
+          className="secondary"
+          type="button"
+          onClick={() => {
+            setExportFailure(null);
+            retry();
+          }}
+        >
           Retry
         </button>
       </div>

@@ -1046,3 +1046,51 @@ test("Green Mark, Transport and Maintenance validators enforce deep route, schem
   assert.equal(isValidMaintenancePayload({ ...maintPayload, valid: false }), false);
   assert.equal(isValidMaintenancePayload({ ...maintPayload, count: maintPayload.count + 1 }), false);
 });
+
+test("fetchLocalJson enforces same-origin relative URLs and finite timeout bounds, and validateDownloadFilename rejects hidden dotfiles", async () => {
+  const { fetchLocalJson, validateDownloadFilename } = await import(
+    "../02_build/output/local-fetch.ts"
+  );
+
+  // 1. Reject external, protocol-relative, backslash-relative, and blank URLs without invoking fetchFn
+  let calls = 0;
+  const spyFetch: typeof fetch = async () => {
+    calls += 1;
+    return new Response("{}", {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  for (const badUrl of [
+    "",
+    "https://example.com/api/v1/services.geojson",
+    "http://127.0.0.1:8080/api/v1/services.geojson",
+    "//example.com/api/v1/services.geojson",
+    "/\\example.com/api",
+    "api/v1/services.geojson",
+  ]) {
+    await assert.rejects(() => fetchLocalJson(badUrl, { fetchFn: spyFetch }), /same-origin/i);
+  }
+  assert.equal(calls, 0);
+
+  // 2. Non-finite or non-positive timeoutMs falls back safely instead of aborting immediately
+  for (const badTimeout of [Number.NaN, Number.POSITIVE_INFINITY, -100, 0]) {
+    const res = await fetchLocalJson("/api/v1/services.geojson", {
+      timeoutMs: badTimeout,
+      fetchFn: async (_input, init) => {
+        await new Promise((r) => setTimeout(r, 15));
+        assert.equal(init?.signal?.aborted, false);
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+    assert.deepEqual(res, { ok: true });
+  }
+
+  // 3. Reject hidden dotfiles in validateDownloadFilename
+  for (const hidden of [".env", ".hidden.json", ".bashrc"]) {
+    assert.equal(validateDownloadFilename(hidden), false, `Expected hidden dotfile rejected: ${hidden}`);
+  }
+});

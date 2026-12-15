@@ -1134,6 +1134,33 @@ with sync_playwright() as p:
     qpage.locator('.device-index a[href="#review/assets/VAV-SE"]').click()
     expect(qpage.locator('.alert[role="alert"]')).to_have_count(0)
 
+    # Session 15 — Historian legend hides unplotted peer swatch on incompatible units,
+    # Building Green Mark section vs select have distinct accessible labels, and Investigation preset aria-pressed checks zone parity
+    qpage.goto(uri + "#building/8/cooling/SE/VAV-SE", wait_until="load")
+    expect(qpage.locator(".b-hist")).to_contain_text("VAV-SE.FLOW")
+    expect(qpage.locator(".b-hist")).to_contain_text("Incompatible units")
+    expect(qpage.locator(".b-hist-legend i.dashed")).to_have_count(0)
+
+    qpage.goto(uri + "#building/8/cooling/SE/L08-AHU", wait_until="load")
+    expect(qpage.locator(".b-hist-legend i.dashed")).to_have_count(1)
+
+    qpage.goto(uri + "#building", wait_until="load")
+    gm_section_label = qpage.locator("section.b-gm-selected").get_attribute("aria-label")
+    gm_select_label = qpage.locator("section.b-gm-selected select").first.get_attribute("aria-label")
+    assert gm_section_label and gm_select_label and gm_section_label != gm_select_label, (
+        f"Duplicate Green Mark aria-label on section and select: {gm_section_label!r} vs {gm_select_label!r}"
+    )
+    expect(qpage.get_by_label("Selected Green Mark indicator")).to_have_count(1)
+
+    qpage.goto(uri + "#review/investigation/fan/SE/660", wait_until="load")
+    fan_preset = qpage.locator(".inv-preset-bar button", has_text="Fan proof vs command echo")
+    expect(fan_preset).to_have_attribute("aria-pressed", "true")
+    qpage.locator('select[aria-label="Investigation zone"]').select_option("NW")
+    expect(fan_preset).to_have_attribute("aria-pressed", "false")
+    fan_preset.click()
+    expect(qpage.locator('select[aria-label="Investigation zone"]')).to_have_value("SE")
+    expect(fan_preset).to_have_attribute("aria-pressed", "true")
+
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()
 

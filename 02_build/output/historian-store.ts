@@ -36,6 +36,10 @@ function ensureDisposablePath(dir: string, filename: string): { dirPath: string;
   if (!isStrictlyInside(LOCAL_ROOT, dirPath)) {
     throw new Error("Historian store must stay inside a disposable .local subdirectory");
   }
+  const relSegments = relative(LOCAL_ROOT, dirPath).split(/[\\/]+/);
+  if (relSegments.some((segment) => WINDOWS_RESERVED_NAME.test(segment))) {
+    throw new Error("Historian store directory cannot use a reserved system device name");
+  }
   const filePath = resolve(dirPath, filename);
   const fileRel = relative(dirPath, filePath);
   if (fileRel !== filename) {

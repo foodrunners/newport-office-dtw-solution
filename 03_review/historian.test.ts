@@ -542,3 +542,122 @@ test("historian store handles drive-letter case-variant disposable .local paths 
   assert.ok(store.recordCount > 0);
   assert.equal(store.readPoint("recovery", "L08-IAQ.CO2").current.state, "missing");
 });
+
+test("formatSgt, formatValue, isValidHistorianRead and openHistorianStore enforce strict bounds, freshness, series order, arrival fields and reserved dir names", async () => {
+  const { resolve } = await import("node:path");
+  const { formatSgt, formatValue, isValidHistorianRead, readScenarioHistory } = await import(
+    "../02_build/output/historian.ts"
+  );
+  const { openHistorianStore } = await import("../02_build/output/historian-store.ts");
+
+  // 1. formatSgt fails closed on out-of-range finite ms instead of returning NaN:NaN:NaN SGT
+  assert.equal(formatSgt(8_640_000_000_000_000), "—");
+  assert.equal(formatSgt(-1), "—");
+  assert.equal(formatSgt(0), "08:00:00 SGT");
+
+  // 2. formatValue fails closed on NaN / Infinity
+  assert.equal(formatValue(Number.NaN, "ppm"), "—");
+  assert.equal(formatValue(Number.POSITIVE_INFINITY, "kW"), "—");
+  assert.equal(formatValue(672.4, "ppm"), "672 ppm");
+
+  // 3. isValidHistorianRead rejects expired or dateless "accepted" reads, age mismatch, unsorted/duplicate series, unit mismatch, and malformed arrivals
+  const recovered = readScenarioHistory(
+    "recovery",
+    "L08-IAQ.CO2",
+    Date.parse("2026-12-13T01:03:05.000Z"),
+  );
+  assert.equal(isValidHistorianRead(recovered, "L08-IAQ.CO2"), true);
+
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      current: { ...recovered.current, ageMs: recovered.current.maxAgeMs },
+    }),
+    false,
+  );
+
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      current: { ...recovered.current, observedAt: null, receivedAt: null, ageMs: null },
+    }),
+    false,
+  );
+
+  const staleTooFresh = readScenarioHistory(
+    "expiry",
+    "L08-IAQ.CO2",
+    Date.parse("2026-12-13T01:01:00.000Z"),
+  );
+  assert.equal(isValidHistorianRead(staleTooFresh), true);
+  assert.equal(
+    isValidHistorianRead({
+      ...staleTooFresh,
+      current: { ...staleTooFresh.current, ageMs: staleTooFresh.current.maxAgeMs - 1 },
+    }),
+    false,
+  );
+
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      current: { ...recovered.current, ageMs: (recovered.current.ageMs ?? 0) + 5000 },
+    }),
+    false,
+  );
+
+  const dupBuckets = [recovered.series[0], recovered.series[0], ...recovered.series.slice(2)];
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      series: dupBuckets,
+      summary: {
+        ...recovered.summary,
+        accepted: dupBuckets.filter((b) => b.state === "accepted").length,
+        missing: dupBuckets.filter((b) => b.state === "missing").length,
+        late: dupBuckets.filter((b) => b.late).length,
+      },
+    }),
+    false,
+  );
+
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      series: [{ ...recovered.series[0], unit: "ppb" }, ...recovered.series.slice(1)],
+    }),
+    false,
+  );
+
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      arrivals: [{ ...recovered.arrivals[0], revision: 0 }, ...recovered.arrivals.slice(1)],
+    }),
+    false,
+  );
+
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      arrivals: [
+        { ...recovered.arrivals[0], observedAt: "not-a-utc-timestamp" },
+        ...recovered.arrivals.slice(1),
+      ],
+    }),
+    false,
+  );
+
+  // 4. openHistorianStore rejects Windows reserved device names in .local subdirectory segments
+  for (const reserved of ["CON", "NUL", "aux.dir", "COM1"]) {
+    await assert.rejects(
+      () =>
+        openHistorianStore({
+          dir: resolve(process.cwd(), ".local", reserved, "nested"),
+          filename: "safe.ndjson",
+          rebuild: true,
+        }),
+      /reserved|disposable/i,
+    );
+  }
+});

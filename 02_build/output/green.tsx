@@ -176,7 +176,14 @@ export function Green({ selected, probe }: { selected?: string; probe?: string }
                 cleared rather than displaying stale or unverified verdicts. Restart{" "}
                 <code>npm start</code> or open the standalone offline HTML.
               </p>
-              <button type="button" className="secondary" onClick={retry}>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setExportFailure(null);
+                  retry();
+                }}
+              >
                 <RefreshCw size={14} /> Retry
               </button>
             </div>

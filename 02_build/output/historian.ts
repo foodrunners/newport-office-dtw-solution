@@ -803,7 +803,7 @@ export function historianPath(
 // Deterministic UTC+08 Singapore clock string, independent of host browser timezone.
 export function formatSgt(utcIsoOrMs: string | number): string {
   const ms = typeof utcIsoOrMs === "number" ? utcIsoOrMs : Date.parse(utcIsoOrMs);
-  if (!Number.isFinite(ms)) return "—";
+  if (!isCanonicalUtcMs(ms)) return "—";
   const sgt = new Date(ms + 8 * 3600_000);
   const hh = String(sgt.getUTCHours()).padStart(2, "0");
   const mm = String(sgt.getUTCMinutes()).padStart(2, "0");
@@ -812,6 +812,7 @@ export function formatSgt(utcIsoOrMs: string | number): string {
 }
 
 export function formatValue(value: number, unit: string): string {
+  if (!Number.isFinite(value)) return "—";
   const digits = unit === "ppm" || unit === "L/s" ? 0 : unit === "kW" ? 2 : 1;
   return `${value.toFixed(digits)} ${unit}`;
 }
@@ -908,10 +909,38 @@ export function isValidHistorianRead(
   ) {
     return false;
   }
-  if (current.state === "accepted") {
-    if (typeof current.value !== "number" || !Number.isFinite(current.value)) return false;
-  } else if (current.value !== null) {
+  const observedMs =
+    current.observedAt !== null ? parseCanonicalUtc(current.observedAt as string) : null;
+  if (observedMs !== null) {
+    if (
+      observedMs === undefined ||
+      current.receivedAt === null ||
+      current.ageMs !== payload.evaluatedAt - observedMs
+    ) {
+      return false;
+    }
+  } else if (current.receivedAt !== null || current.ageMs !== null) {
     return false;
+  }
+
+  if (current.state === "accepted") {
+    if (
+      typeof current.value !== "number" ||
+      !Number.isFinite(current.value) ||
+      observedMs === null ||
+      current.ageMs === null ||
+      current.ageMs >= current.maxAgeMs
+    ) {
+      return false;
+    }
+  } else {
+    if (current.value !== null) return false;
+    if (
+      current.state === "stale" &&
+      (observedMs === null || current.ageMs === null || current.ageMs < current.maxAgeMs)
+    ) {
+      return false;
+    }
   }
 
   if (current.state === "restricted") {
@@ -956,19 +985,23 @@ export function isValidHistorianRead(
   }
   if (summary.totalBuckets !== payload.series.length) return false;
   if (summary.quarantined !== payload.quarantined.length) return false;
+  if (observedMs === null && payload.series.length > 0) return false;
 
   const counts = { accepted: 0, missing: 0, conflict: 0, invalid: 0, late: 0 };
+  let prevObservedMs = Number.NEGATIVE_INFINITY;
   for (const bucket of payload.series) {
     if (!isPlainRecord(bucket)) return false;
+    const bucketObservedMs =
+      typeof bucket.observedAt === "string" ? parseCanonicalUtc(bucket.observedAt) : undefined;
     if (
-      typeof bucket.observedAt !== "string" ||
-      parseCanonicalUtc(bucket.observedAt) === undefined ||
+      bucketObservedMs === undefined ||
+      bucketObservedMs <= prevObservedMs ||
       !isCanonicalUtcMs(bucket.receivedAt) ||
       !isCanonicalUtcMs(bucket.latestReceivedAt) ||
       bucket.latestReceivedAt < bucket.receivedAt ||
       typeof bucket.state !== "string" ||
       !VALID_BUCKET_STATES.has(bucket.state) ||
-      typeof bucket.unit !== "string" ||
+      bucket.unit !== current.unit ||
       typeof bucket.quality !== "string" ||
       typeof bucket.late !== "boolean" ||
       !Array.isArray(bucket.revisions) ||
@@ -977,10 +1010,12 @@ export function isValidHistorianRead(
       !isNonNegativeInt(bucket.arrivalCount) ||
       bucket.arrivalCount < 1 ||
       typeof bucket.delayMs !== "number" ||
-      !Number.isFinite(bucket.delayMs)
+      !Number.isFinite(bucket.delayMs) ||
+      (bucket.reason !== null && typeof bucket.reason !== "string")
     ) {
       return false;
     }
+    prevObservedMs = bucketObservedMs;
     if (bucket.state === "accepted") {
       if (typeof bucket.value !== "number" || !Number.isFinite(bucket.value)) return false;
       counts.accepted += 1;
@@ -1006,7 +1041,16 @@ export function isValidHistorianRead(
       !isPlainRecord(arrival) ||
       !isCanonicalUtcMs(arrival.receivedAt) ||
       typeof arrival.outcome !== "string" ||
-      !VALID_ARRIVAL_OUTCOMES.has(arrival.outcome)
+      !VALID_ARRIVAL_OUTCOMES.has(arrival.outcome) ||
+      (arrival.observedAt !== null &&
+        (typeof arrival.observedAt !== "string" ||
+          parseCanonicalUtc(arrival.observedAt) === undefined)) ||
+      (arrival.quality !== null && typeof arrival.quality !== "string") ||
+      (arrival.revision !== null &&
+        (typeof arrival.revision !== "number" ||
+          !Number.isInteger(arrival.revision) ||
+          arrival.revision < 1)) ||
+      (arrival.reason !== null && typeof arrival.reason !== "string")
     ) {
       return false;
     }
