@@ -143,9 +143,9 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
     const anchors = canvas.parentElement?.querySelectorAll<HTMLElement>("[data-anchor]") ?? [];
     for (const node of anchors) {
       if (!node.dataset.anchor) continue;
-      const p = new T.Vector3()
-        .fromArray((node.dataset.anchor ?? "").split(",").map(Number))
-        .project(cam);
+      const coords = node.dataset.anchor.split(",").map(Number);
+      if (coords.length !== 3 || coords.some((n) => !Number.isFinite(n))) continue;
+      const p = new T.Vector3().fromArray(coords).project(cam);
       node.style.left = `${(1 + p.x) * 50}%`;
       node.style.top = `${(1 - p.y) * 50}%`;
       if (node.classList.contains("flag")) {
@@ -183,6 +183,7 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
     if (!down || down.pointerId !== event.pointerId || level || mrt || mode === "Roof") return;
     down = undefined;
     const bounds = canvas.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0) return;
     const ray = new T.Raycaster();
     ray.setFromCamera(
       new T.Vector2(
@@ -198,7 +199,11 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
   canvas.onpointerdown = (e) => {
     down = e.button === 0 ? e : undefined;
     previous = e;
-    canvas.setPointerCapture(e.pointerId);
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic or cancelled pointers may not be capturable.
+    }
   };
   canvas.onpointermove = (e) => {
     if (previous && e.pointerId === previous.pointerId) {
@@ -333,8 +338,10 @@ export function Viewer({
         <canvas
           ref={ref}
           tabIndex={fallback ? -1 : 0}
+          aria-roledescription="3D model viewer"
+          aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - 0 Home"
           onKeyDown={(e) => {
-            if (!api.current) return;
+            if (!api.current || e.ctrlKey || e.altKey || e.metaKey) return;
             if (e.key === "ArrowLeft") {
               e.preventDefault();
               api.current.adjust(-0.22, 0);
@@ -410,7 +417,7 @@ export function Viewer({
                 ))}
               </fieldset>
             )}
-            <div className="compass">
+            <div className="compass" aria-hidden="true">
               <i>
                 <b>N</b>
                 <span />
@@ -434,6 +441,7 @@ export function Viewer({
                     key={a.id}
                     href={`#building/${level}/${a.id}`}
                     className={`pin ${active === a.id ? "active" : ""}`}
+                    aria-current={active === a.id ? "true" : undefined}
                     data-anchor={[a.x, 3.25, a.z].join(",")}
                   >
                     {a.label}

@@ -114,7 +114,12 @@ export function ServicePlan({ route, active, zoneLink, deviceLink, fit }: PlanPr
   }
   return (
     <>
-    <svg className="service-plan" viewBox={fit ? routeBounds(route) : "-59 -30 92 62"} textAnchor="middle">
+    <svg
+      className="service-plan"
+      viewBox={fit ? routeBounds(route) : "-59 -30 92 62"}
+      textAnchor="middle"
+      aria-label={`Level 8 ${route.layer} floor plan · ${route.zone.name}`}
+    >
       <title>Level 8 proposed service zones and equipment</title>
       <Underlay />
       {visibleZones.map((z) => (
@@ -146,7 +151,7 @@ export function ServicePlan({ route, active, zoneLink, deviceLink, fit }: PlanPr
         <g ref={arrows} data-air-zone={route.zone.id} pointerEvents="none"
           fill="#eafffc" stroke="#00584f" strokeWidth=".21" strokeLinejoin="round">
           {airMarkers(air.points, 0).map(({x,z,angle}) => (
-            <path key={`${x},${z}`} d="M-.86 -.8L1 0L-.86 .8L-.44 0Z"
+            <path key={`${route.zone.id}-${x}-${z}-${angle}`} d="M-.86 -.8L1 0L-.86 .8L-.44 0Z"
               transform={`translate(${x} ${z}) rotate(${angle * 180 / Math.PI})`} />
           ))}
         </g>

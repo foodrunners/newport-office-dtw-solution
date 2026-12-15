@@ -404,6 +404,8 @@ with sync_playwright() as p:
                 assert resp.status == 200, f"{ep} returned {resp.status}"
                 assert "no-store" in resp.headers.get("Cache-Control", ""), f"{ep} missing no-store"
                 assert resp.headers.get("Referrer-Policy") == "no-referrer", f"{ep} missing Referrer-Policy"
+                assert resp.headers.get("Cross-Origin-Opener-Policy") == "same-origin", f"{ep} missing COOP"
+                assert "camera=()" in resp.headers.get("Permissions-Policy", ""), f"{ep} missing Permissions-Policy"
                 assert resp.headers.get("Content-Security-Policy") == "default-src 'none'; frame-ancestors 'none'", (
                     f"{ep} CSP mismatch: {resp.headers.get('Content-Security-Policy')!r}"
                 )
@@ -411,9 +413,14 @@ with sync_playwright() as p:
         with urllib.request.urlopen(base_url, timeout=5) as doc_resp:
             doc_csp = doc_resp.headers.get("Content-Security-Policy", "")
             assert "connect-src 'self'" in doc_csp and "frame-ancestors 'none'" in doc_csp, f"Doc CSP: {doc_csp!r}"
+            assert doc_resp.headers.get("Cross-Origin-Opener-Policy") == "same-origin", "Doc missing COOP"
+            assert "camera=()" in doc_resp.headers.get("Permissions-Policy", ""), "Doc missing Permissions-Policy"
 
         # Verify HPP / unexpected parameter / cross-mode / malformed percent-encoding rejections live on loopback
         for bad_ep, expected_status, expected_err in [
+            ("api", 404, "not-found"),
+            ("api/v1/services.geojson?", 400, "unexpected-parameter"),
+            ("api/v1//services.geojson", 400, "invalid-request-target"),
             ("api/v1/transport/changi?mode=rail&mode=bus&scenario=unconnected&terminal=T3", 400, "duplicate-parameter"),
             ("api/v1/transport/changi?mode=road&scenario=rail-cancellation&terminal=T3", 400, "incompatible-mode-scenario"),
             ("api/v1/green-mark/summary?unexpected=1", 400, "unexpected-parameter"),
@@ -431,7 +438,7 @@ with sync_playwright() as p:
                 body = json.loads(exc.read().decode("utf-8"))
                 assert body.get("error") == expected_err, f"{bad_ep} body: {body}"
 
-        # Raw dot-segment traversal must fail closed with 400 invalid-request-target
+        # Raw dot-segment traversal and Expect: 100-continue must fail closed cleanly
         parsed_base = urllib.parse.urlparse(base_url)
         conn = http.client.HTTPConnection(parsed_base.hostname or "127.0.0.1", parsed_base.port, timeout=5)
         try:
@@ -440,6 +447,16 @@ with sync_playwright() as p:
             raw_body = json.loads(raw_resp.read().decode("utf-8"))
             assert raw_resp.status == 400, f"Expected 400 on dot-segment traversal, got {raw_resp.status}"
             assert raw_body.get("error") == "invalid-request-target", raw_body
+
+            conn.request(
+                "GET",
+                "/api/v1/services.geojson",
+                headers={"Host": parsed_base.netloc, "Expect": "100-continue"},
+            )
+            exp_resp = conn.getresponse()
+            exp_body = json.loads(exp_resp.read().decode("utf-8"))
+            assert exp_resp.status == 417, f"Expected 417 on Expect: 100-continue, got {exp_resp.status}"
+            assert exp_body.get("error") == "expectation-failed", exp_body
         finally:
             conn.close()
 
@@ -863,6 +880,70 @@ with sync_playwright() as p:
     expect(qpage.locator(".mrt-demo button.primary")).to_have_attribute("aria-pressed", "false")
     assert "mapped mrt lines" in (qpage.locator(".mrt-plot svg title").text_content() or "").lower()
     expect(qpage.locator('.mrt-plot svg a[aria-current="page"]')).to_have_count(1)
+
+    # 8j. Percent-encoded hash deep links, scroll preservation in Service Register, Reading quality regression cases,
+    # 3D canvas modifier-key safety / compass aria-hidden / pin aria-current, and SVG plan aria-label + focus contrast
+    qpage.goto(uri + "#review/assets/VAV%2DSE/SE/cooling", wait_until="load")
+    expect(qpage.locator(".device-record")).to_contain_text("VAV-SE")
+    expect(qpage.locator(".device-record h1")).to_contain_text("Variable air volume box")
+    qpage.goto(uri + "#site/device/L08%2DAHU", wait_until="load")
+    expect(qpage.locator("aside")).to_contain_text("L08-AHU")
+    qpage.goto(uri + "#review/assets/%ZZ", wait_until="load")
+    expect(qpage.locator("main h1")).to_contain_text("Unknown device")
+
+    # Intra-tab Service Register switch preserves scroll position instead of jumping to top
+    qpage.goto(uri + "#review/assets/L08-AHU", wait_until="load")
+    qpage.evaluate("window.scrollTo(0, 220)")
+    scroll_before = qpage.evaluate("window.scrollY")
+    assert scroll_before > 0, f"Expected non-zero scroll before register switch, got {scroll_before}"
+    qpage.locator('.device-index a[href="#review/assets/VAV-SE"]').click()
+    expect(qpage.locator(".device-record")).to_contain_text("VAV-SE")
+    assert qpage.evaluate("window.scrollY") == scroll_before, "Service Register intra-tab click jumped scroll to top"
+
+    # Reading quality interactive lab covers newer invalid-quality & late-after-gap regressions with aria-live output
+    qpage.goto(uri + "#review/data", wait_until="load")
+    replay_out = qpage.locator(".replay output")
+    expect(replay_out).to_have_attribute("aria-live", "polite")
+    qpage.get_by_label("Replay case").select_option("bad-quality")
+    expect(replay_out).to_contain_text("Withheld · invalid")
+    qpage.get_by_label("Replay case").select_option("late-gap")
+    expect(replay_out).to_contain_text("Withheld · missing")
+
+    # 3D Viewer accessibility: aria-roledescription, aria-keyshortcuts, decorative compass hidden, active pin aria-current,
+    # and modifier-key shortcuts (Ctrl/Alt/Meta) must NOT be intercepted by canvas onKeyDown
+    qpage.goto(uri + "#building/8/L08-AHU", wait_until="load")
+    v_canvas = qpage.locator(".viewer canvas")
+    expect(v_canvas).to_have_attribute("aria-roledescription", "3D model viewer")
+    assert "ArrowLeft" in (v_canvas.get_attribute("aria-keyshortcuts") or "")
+    expect(qpage.locator(".viewer .compass")).to_have_attribute("aria-hidden", "true")
+    expect(qpage.locator(".viewer a.pin.active")).to_have_attribute("aria-current", "true")
+    v_canvas.focus()
+    compass_mod_before = qpage.locator(".viewer .compass i").evaluate("el => el.style.transform")
+    ctrl_prevented = qpage.evaluate("""() => {
+      const c = document.querySelector(".viewer canvas");
+      const ev = new KeyboardEvent("keydown", { key: "ArrowRight", ctrlKey: true, cancelable: true, bubbles: true });
+      c.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    }""")
+    assert ctrl_prevented is False, "Canvas onKeyDown hijacked Ctrl+ArrowRight"
+    assert qpage.locator(".viewer .compass i").evaluate("el => el.style.transform") == compass_mod_before
+
+    # 2D SVG Floor Plan dynamic aria-label and WCAG 1.4.11 focus-visible stroke contrast >= 3.0:1
+    qpage.goto(uri + "#systems/cooling/SE/L08-AHU", wait_until="load")
+    plan_svg = qpage.locator("svg.service-plan")
+    plan_label = (plan_svg.get_attribute("aria-label") or "").lower()
+    assert "cooling" in plan_label and "keppel east" in plan_label, f"Missing dynamic SVG plan label: {plan_label!r}"
+    plan_device = qpage.locator("svg.service-plan a.plan-device").first
+    plan_device.focus()
+    qpage.keyboard.press("Tab")
+    focused_stroke = qpage.evaluate("""() => {
+      const el = document.querySelector("svg.service-plan a.plan-device:focus-visible rect");
+      if (!el) return null;
+      return getComputedStyle(el).stroke;
+    }""")
+    assert focused_stroke and focused_stroke != "rgb(241, 167, 65)", (
+        f"SVG plan-device focus stroke still uses low-contrast #f1a741: {focused_stroke!r}"
+    )
 
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()

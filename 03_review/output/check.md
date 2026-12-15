@@ -1,5 +1,14 @@
 pass
-# Review · Queue 6 loopback socket/store hardening, BIM/GIS summary validation, shared downloads & playback accessibility
+# Review · Queue 6 loopback HTTP/1.1 edge hardening, safe hash routing, Reading quality lab & WebGL/SVG accessibility
+
+- `npm run check` (78 files linted with 0 warnings, strict TypeScript, 105/105 Node tests, `dist/index.html` SHA-256 `ccac84054e0f4e37de4fbe4a8874086d45b924681608d9d3227b333b65cfe0e9`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - Live loopback returns JSON `404 { error: "not-found" }` on exact `/api`, `400 { error: "unexpected-parameter" }` on bare trailing `?`, `400 { error: "invalid-request-target" }` on double-slash `/api/v1//services.geojson`, `417 { error: "expectation-failed" }` on `Expect: 100-continue`, and emits `Cross-Origin-Opener-Policy: same-origin` plus `Permissions-Policy` on both document and API responses.
+  - Percent-encoded hash deep links (`#review/assets/VAV%2DSE/SE/cooling`, `#site/device/L08%2DAHU`) decode cleanly, malformed `#review/assets/%ZZ` degrades gracefully to the unknown-device view without throwing, and intra-tab Service Register switches preserve `window.scrollY`.
+  - Reading quality interactive lab (`#review/data`) exposes `<output aria-live="polite">` and exercises both newer invalid-quality (`bad-quality` → `Withheld · invalid`) and late-after-gap (`late-gap` → `Withheld · missing`) validator regressions.
+  - 3D WebGL `<canvas>` exposes `aria-roledescription="3D model viewer"` and `aria-keyshortcuts`, hides decorative `.compass` (`aria-hidden="true"`), marks active L8/L9 `.pin` with `aria-current="true"`, and preserves modified browser shortcuts (`Ctrl+ArrowRight` is not prevented and does not rotate the camera); 2D SVG floor plan exposes a dynamic `aria-label` (`cooling` · `Keppel east`) and WCAG 1.4.11 compliant focus-visible stroke contrast (`#b85400`).
+
+## Queue 6 loopback socket/store hardening, BIM/GIS summary validation, shared downloads & playback accessibility
 
 - `npm run check` (77 files linted with 0 warnings, strict TypeScript, 102/102 Node tests, `dist/index.html` SHA-256 `342ccf44cce2f742f1bdc233a7c11ddf7e860ff1bb4ba9ce32c5d0d6ef3c5444`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):

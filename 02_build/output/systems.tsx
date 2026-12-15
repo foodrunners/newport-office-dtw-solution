@@ -13,8 +13,8 @@ const systems = {
   bms: { label: "BMS", icon: Network, title: "Monitoring path", basis: "Integrated monitoring of major M&E equipment.", note: "Dashed lines show possible inputs to a controller, not cabling or a way to control equipment." },
 };
 const schedule = pointList();
-function exportSchedule() {
-  downloadTextFile(
+function exportSchedule(): boolean {
+  return downloadTextFile(
     "Newport-L08-proposed-points.csv",
     formatPointScheduleCsv(schedule),
     "text/csv;charset=utf-8",
@@ -72,6 +72,7 @@ export function Systems({layerId, zoneId, deviceId, cutaway}: Selection) {
   const deviceLink = (d: Device) => url(layer, zone, cutaway, d);
   const kinds = [...new Set(route.runs.map((r) => r.kind))];
   const [fit,setFit]=useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
   const panel=useRef<HTMLElement>(null);
   useEffect(()=>{
     if (deviceId && deviceId === active.id) {
@@ -148,8 +149,19 @@ export function Systems({layerId, zoneId, deviceId, cutaway}: Selection) {
         <a className="inline" href={`#site/device/${active.id}`}>Site / GeoJSON context</a>
         <a className="inline" href={`#review/assets/${active.id}/${zone.id}/${layer}`}>Service register</a>
         <div className="schedule-download">
-          <button type="button" className="secondary" onClick={exportSchedule}><Download size={16} />Export point list</button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setExportFailed(!exportSchedule())}
+          >
+            <Download size={16} />Export point list
+          </button>
           <p>CSV · {schedule.length} proposed points across all zones</p>
+          {exportFailed && (
+            <p className="off-floor" role="alert">
+              Export could not start in this browser context. Retry from a standard tab.
+            </p>
+          )}
         </div>
         <a className="inline" href={`#simulation/reference/${zone.id}/660/${layer === "power" ? "power" : "temp"}`}>Simulate this zone <ArrowUpRight size={15}/></a>
         <Evidence layer={layer} />

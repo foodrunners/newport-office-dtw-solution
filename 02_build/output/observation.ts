@@ -292,3 +292,77 @@ export function replayFixture(batch: readonly Arrival[], binding: unknown, now: 
 export function checkFixture(raw: unknown, binding: unknown, receivedAt: number, now: number) {
   return replayFixture(raw === null ? [] : [{ raw, receivedAt }], binding, now);
 }
+
+export const REPLAY_CASES = [
+  ["fresh", "Valid observation"],
+  ["conflict", "Two values at one time"],
+  ["late", "Older sample arrives last"],
+  ["late-gap", "Older sample after newer gap"],
+  ["bad-quality", "Newer invalid quality after good"],
+  ["duplicate", "Repeated sample"],
+  ["range", "Beyond instrument range"],
+  ["missing", "Missing reading"],
+  ["units", "Wrong units"],
+  ["mapping", "Malformed mapping"],
+  ["simulation", "Simulation schema"],
+  ["zero", "Numeric zero"],
+] as const;
+
+export type ReplayCaseId = (typeof REPLAY_CASES)[number][0];
+
+export function evaluateReplayCase(example: ReplayCaseId, ageSeconds: number) {
+  if (!Number.isFinite(ageSeconds) || ageSeconds < 0) return invalid;
+  const time = Date.UTC(2025, 0, 1);
+  const now = time + Math.round(ageSeconds * 1000);
+  const mapping = { source: "fixture-study", tag: "zone-se", maxAgeMs: 60000, maxPpm: 5000 };
+  const row = {
+    schema: example === "simulation" ? "simulation.newport.l08.v1" : "newport.co2-fixture.v1",
+    source: mapping.source,
+    tag: mapping.tag,
+    observedAt: new Date(time).toISOString(),
+    unit: example === "units" ? "ppb" : "ppm",
+    quality: example === "missing" || example === "late-gap" ? "missing" : "good",
+    value:
+      example === "missing" || example === "late-gap"
+        ? null
+        : example === "zero"
+          ? 0
+          : example === "range"
+            ? 5001
+            : 700,
+  };
+  let batch: Arrival[];
+  if (example === "bad-quality") {
+    batch = [
+      {
+        raw: { ...row, observedAt: new Date(time - 10_000).toISOString(), quality: "good", value: 700 },
+        receivedAt: time - 5_000,
+      },
+      {
+        raw: { ...row, quality: "bad", value: 710 },
+        receivedAt: time,
+      },
+    ];
+  } else if (example === "late-gap") {
+    batch = [
+      { raw: row, receivedAt: time },
+      {
+        raw: { ...row, observedAt: new Date(time - 10_000).toISOString(), quality: "good", value: 700 },
+        receivedAt: time + Math.min(ageSeconds, 1) * 1000,
+      },
+    ];
+  } else {
+    batch = [{ raw: row, receivedAt: time }];
+    if (example === "conflict" || example === "duplicate" || example === "late") {
+      batch.push({
+        raw: {
+          ...row,
+          value: example === "duplicate" ? 700 : 950,
+          observedAt: new Date(time - (example === "late" ? 10_000 : 0)).toISOString(),
+        },
+        receivedAt: time + Math.min(ageSeconds, 1) * 1000,
+      });
+    }
+  }
+  return replayFixture(batch, example === "mapping" ? { ...mapping, tag: 42 } : mapping, now);
+}

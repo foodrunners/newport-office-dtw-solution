@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import { createServer, type RequestListener } from "node:http";
 import { pathToFileURL } from "node:url";
 import {
   isCanonicalUtcMs,
@@ -40,6 +40,7 @@ const validGreenMarkProbes = new Set<GreenMarkProbeId>(greenMarkProbes.map((p) =
 const API_CSP = "default-src 'none'; frame-ancestors 'none'";
 const DOC_CSP =
   "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
+const PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 const MAX_REQUEST_URL_LENGTH = 2048;
 
 function validateRawRequestTarget(
@@ -51,7 +52,7 @@ function validateRawRequestTarget(
   }
   for (let i = 0; i < rawUrl.length; i += 1) {
     const code = rawUrl.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) return "invalid-request-target";
+    if (code <= 0x20 || code >= 0x7f) return "invalid-request-target";
   }
   if (rawUrl.includes("#") || /%(?:0[0-9a-f]|1[0-9a-f]|7f)/i.test(rawUrl)) {
     return "invalid-request-target";
@@ -63,6 +64,7 @@ function validateRawRequestTarget(
 
   if (
     rawPath.includes("\\") ||
+    rawPath.includes("//") ||
     /(^|\/)\.\.?(\/|$)/.test(rawPath) ||
     /%(?:2e|2f|5c)/i.test(rawPath)
   ) {
@@ -110,8 +112,11 @@ function validateQueryParams(
 
 // A fixed, public-study snapshot, not a general static file server or control gateway.
 export async function start(html: string, storeOptions?: OpenStoreOptions) {
+  if (!html.includes("<head>")) {
+    throw new Error("Study HTML must include a <head> element for local loopback metadata.");
+  }
   const store = await openHistorianStore(storeOptions);
-  const page = html.replace("<head>", '<head><meta name="newport-local" content="v1">');
+  const page = html.replace("<head>", () => '<head><meta name="newport-local" content="v1">');
   const geo = JSON.stringify(register);
   const catalogJson = JSON.stringify(store.catalog());
   const bimGisSummaryJson = JSON.stringify(buildBimGisSummary());
@@ -119,14 +124,16 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
   const greenMarkSummaryJson = JSON.stringify(greenMarkSummary());
   const changiSummaryJson = JSON.stringify(changiTransportSummary());
 
-  const server = createServer((req, res) => {
+  const handleRequest: RequestListener = (req, res) => {
     const host = `127.0.0.1:${req.socket.localPort}`;
     const rawUrl = req.url ?? "/";
-    const isApiRequest = rawUrl.startsWith("/api/");
+    const isApiRequest = /^\/api(?:\/|\?|$)/.test(rawUrl);
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Vary", "Origin, Sec-Fetch-Site");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+    res.setHeader("Permissions-Policy", PERMISSIONS_POLICY);
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Content-Security-Policy", API_CSP);
@@ -165,6 +172,10 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
         sendError(405, "method-not-allowed", { Allow: "GET, HEAD" });
         return;
       }
+      if (req.headers.expect !== undefined) {
+        sendError(417, "expectation-failed");
+        return;
+      }
       const rawContentLength = req.headers["content-length"];
       const hasTransferEncoding = req.headers["transfer-encoding"] !== undefined;
       const nonZeroContentLength =
@@ -189,6 +200,10 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
         }
       } catch {
         sendError(400, "invalid-request-target");
+        return;
+      }
+      if (isApiRequest && rawUrl.includes("?") && url.search === "") {
+        send(400, "application/json; charset=utf-8", JSON.stringify({ error: "unexpected-parameter" }));
         return;
       }
 
@@ -311,7 +326,7 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
         }
         const payload = store.readPoint(scenarioParam as HistorianScenarioId, pointParam, atParam);
         send(200, "application/json; charset=utf-8", JSON.stringify(payload));
-      } else if (url.pathname.startsWith("/api/")) {
+      } else if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
         send(404, "application/json; charset=utf-8", JSON.stringify({ error: "not-found" }));
       } else {
         send(404);
@@ -319,7 +334,10 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
     } catch {
       if (!res.headersSent) sendError(500, "internal-error");
     }
-  });
+  };
+  const server = createServer(handleRequest);
+  server.on("checkContinue", handleRequest);
+  server.on("checkExpectation", handleRequest);
   server.headersTimeout = 10_000;
   server.requestTimeout = 15_000;
   server.keepAliveTimeout = 5_000;

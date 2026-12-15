@@ -552,3 +552,108 @@ test("local server rejects fragments, encoded control chars, read-only request b
   assert.match(zeroLen.vary ?? "", /Origin/i);
   assert.match(zeroLen.vary ?? "", /Sec-Fetch-Site/i);
 });
+
+test("local server hardens /api exact path, bare query, double-slash, Expect header, isolation headers and <head> guard", async (t) => {
+  const http = await import("node:http");
+  const { start } = await import("../02_build/output/local.ts");
+
+  // Missing <head> must fail closed instead of silently dropping the local-mode meta marker
+  await assert.rejects(() => start("<body>no-head</body>"), /<head>/i);
+
+  // Special regex replacement sequences ($&) in HTML must not corrupt document output
+  const { server, url } = await start("<!doctype html><head></head><body>literal-$&-marker</body>");
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const docRes = await fetch(url);
+  assert.equal(docRes.status, 200);
+  const docBody = await docRes.text();
+  assert.match(docBody, /<meta name="newport-local" content="v1">/);
+  assert.match(docBody, /literal-\$&-marker/);
+  assert.equal(docRes.headers.get("cross-origin-opener-policy"), "same-origin");
+  assert.match(docRes.headers.get("permissions-policy") ?? "", /camera=\(\)/);
+  assert.match(docRes.headers.get("permissions-policy") ?? "", /geolocation=\(\)/);
+
+  const apiOk = await fetch(`${url}api/v1/services.geojson`);
+  assert.equal(apiOk.status, 200);
+  assert.equal(apiOk.headers.get("cross-origin-opener-policy"), "same-origin");
+  assert.match(apiOk.headers.get("permissions-policy") ?? "", /camera=\(\)/);
+
+  // Exact /api returns structured JSON errors for 404 and 405
+  const apiRootGet = await fetch(`${url}api`);
+  assert.equal(apiRootGet.status, 404);
+  assert.match(apiRootGet.headers.get("content-type") ?? "", /^application\/json/);
+  assert.deepEqual(await apiRootGet.json(), { error: "not-found" });
+
+  const apiRootPost = await fetch(`${url}api`, { method: "POST" });
+  assert.equal(apiRootPost.status, 405);
+  assert.equal(apiRootPost.headers.get("allow"), "GET, HEAD");
+  assert.match(apiRootPost.headers.get("content-type") ?? "", /^application\/json/);
+  assert.deepEqual(await apiRootPost.json(), { error: "method-not-allowed" });
+
+  const parsed = new URL(url);
+  const rawReq = (
+    path: string,
+    headers: Record<string, string> = {},
+  ): Promise<{ status: number; body: string; contentType: string | undefined; sawContinue: boolean }> =>
+    new Promise((resolve, reject) => {
+      let sawContinue = false;
+      const req = http.request(
+        {
+          host: "127.0.0.1",
+          port: Number(parsed.port),
+          method: "GET",
+          path,
+          headers: { Host: parsed.host, ...headers },
+        },
+        (res) => {
+          let text = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk) => {
+            text += chunk;
+          });
+          res.on("end", () =>
+            resolve({
+              status: res.statusCode ?? 0,
+              body: text,
+              contentType: res.headers["content-type"],
+              sawContinue,
+            }),
+          );
+        },
+      );
+      req.on("continue", () => {
+        sawContinue = true;
+      });
+      req.on("error", reject);
+      req.end();
+    });
+
+  // Bare trailing ? on API endpoints fails closed with 400 unexpected-parameter
+  for (const bareQuery of [
+    "/api/v1/services.geojson?",
+    "/api/v1/green-mark/summary?",
+    "/api/v1/transport/changi?",
+  ]) {
+    const res = await rawReq(bareQuery);
+    assert.equal(res.status, 400, `Expected 400 for bare query ${bareQuery}, got ${res.status}`);
+    assert.match(res.contentType ?? "", /^application\/json/);
+    assert.deepEqual(JSON.parse(res.body), { error: "unexpected-parameter" });
+  }
+
+  // Consecutive slashes in pathname fail closed with 400 invalid-request-target
+  const dblSlash = await rawReq("/api/v1//services.geojson");
+  assert.equal(dblSlash.status, 400);
+  assert.match(dblSlash.contentType ?? "", /^application\/json/);
+  assert.deepEqual(JSON.parse(dblSlash.body), { error: "invalid-request-target" });
+
+  // Expect: 100-continue and arbitrary Expect headers fail closed with 417 without emitting 100 Continue
+  for (const expectVal of ["100-continue", "custom-expectation"]) {
+    const res = await rawReq("/api/v1/services.geojson", { Expect: expectVal });
+    assert.equal(res.sawContinue, false, `Must never emit 100 Continue for Expect: ${expectVal}`);
+    assert.equal(res.status, 417, `Expected 417 for Expect: ${expectVal}, got ${res.status}`);
+    assert.match(res.contentType ?? "", /^application\/json/);
+    assert.deepEqual(JSON.parse(res.body), { error: "expectation-failed" });
+  }
+});

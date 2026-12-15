@@ -11,6 +11,7 @@ import { Site } from "./site";
 import { Green } from "./green";
 import { Planner } from "./planner";
 import { Review } from "./review";
+import { parseHashRoute, shouldPreserveScroll } from "./route";
 import { assets } from "./assets";
 const pages = [
   ["building", "Building", Box],
@@ -28,7 +29,7 @@ class Boundary extends Component<{ children: ReactNode }> {
   render() {
     return this.state.failed ? (
       <main className="paper" tabIndex={-1}>
-        <div className="wrap">
+        <div className="wrap" role="alert">
           <h1>This view is unavailable.</h1>
           <p>Reload the file or return to Building. No readings have been inferred.</p>
           <button
@@ -70,32 +71,16 @@ function App() {
           // Keep prevHash fallback if oldURL is empty or non-standard.
         }
       }
-      const from = oldHash.split("/");
-      const to = location.hash.split("/");
       prevHash.current = location.hash;
       setHash(location.hash);
       setNavSeq((n) => n + 1);
-      if ((from[0] === "" || from[0] === "#building") && to[0] === "#building") return;
-      // Keep the direction controls in view when the map is stacked above them.
-      if (from[0] === "#site" && to[0] === "#site" && from[1] && from[1] === to[1]) return;
-      // Avoid jump-scrolling when dropdowns/presets sync hash parameters inside the same detail tab.
-      if (from[0] === "#green" && to[0] === "#green") return;
-      if (
-        from[0] === "#review" &&
-        to[0] === "#review" &&
-        from[1] === to[1] &&
-        (to[1] === "historian" || to[1] === "travel" || to[1] === "investigation")
-      ) {
-        return;
-      }
+      if (shouldPreserveScroll(oldHash, location.hash)) return;
       window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
-  const [route, sub, item,device,mode] = hash.slice(1).split("/");
-  const section = route === "review" ? route : pages.find((p) => p[0] === route)?.[0] ?? "building";
-  const floor = /^[1-9]\d?$/.test(sub) && Number(sub) <= 45 ? Number(sub) : 0;
+  const { section, floor, sub, item, device, mode } = parseHashRoute(hash);
   return (
     <>
       <header>
@@ -131,13 +116,13 @@ function App() {
       </header>
       <Boundary key={section}>
         {section === "review" ? (
-          <Review tab={sub} selected={item} zone={device} layer={mode} />
+          <Review tab={sub ?? ""} selected={item} zone={device} layer={mode} />
         ) : section === "simulation" ? (
-          <Playback initial={[sub, item, device, mode]} navSeq={navSeq} />
+          <Playback initial={[sub ?? "", item ?? "", device ?? "", mode ?? ""]} navSeq={navSeq} />
         ) : section==='systems'?(
           <Systems layerId={sub} zoneId={item} deviceId={device} cutaway={mode==='3d'}/>
-        ):section === "site" ? (
-          <Site stop={sub} next={item} />
+        ) : section === "site" ? (
+          <Site stop={sub ?? ""} next={item} />
         ) : section === "green" ? (
           <Green selected={sub} probe={item} />
         ) : section === "cost" ? (

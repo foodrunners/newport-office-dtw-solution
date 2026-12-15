@@ -2,35 +2,17 @@ import { useState } from "react";
 import data from "../../01_evidence/output/live-data.md?raw";
 import green from "../../01_evidence/output/green-mark-evidence.md?raw";
 import travel from "../../01_evidence/output/lta-changi.md?raw";
-import { replayFixture } from "./observation";
+import { evaluateReplayCase, REPLAY_CASES, type ReplayCaseId } from "./observation";
 import { HistorianDrilldown } from "./review-historian";
 import { InvestigationDrilldown } from "./review-investigation";
 import { TravelGate } from "./review-travel";
 import { Register } from "./service-register";
 import "./review.css";
 
-const cases = [
-  ["fresh", "Valid observation"], ["conflict", "Two values at one time"], ["late", "Older sample arrives last"],
-  ["duplicate", "Repeated sample"], ["range", "Beyond instrument range"], ["missing", "Missing reading"],
-  ["units", "Wrong units"], ["mapping", "Malformed mapping"], ["simulation", "Simulation schema"], ["zero", "Numeric zero"],
-];
 function Replay() {
   const [age, setAge] = useState(59);
-  const [example, setExample] = useState("fresh");
-  const time = Date.UTC(2025, 0, 1);
-  const mapping = { source: "fixture-study", tag: "zone-se", maxAgeMs: 60000, maxPpm: 5000 };
-  const row = {
-    schema: example === "simulation" ? "simulation.newport.l08.v1" : "newport.co2-fixture.v1",
-    source: mapping.source, tag: mapping.tag, observedAt: new Date(time).toISOString(),
-    unit: example === "units" ? "ppb" : "ppm", quality: example === "missing" ? "missing" : "good",
-    value: example === "missing" ? null : example === "zero" ? 0 : example === "range" ? 5001 : 700,
-  };
-  const batch = [{ raw: row, receivedAt: time }];
-  if (["conflict", "duplicate", "late"].includes(example)) {
-    batch.push({ raw: { ...row, value: example === "duplicate" ? 700 : 950,
-      observedAt: new Date(time - (example === "late" ? 10000 : 0)).toISOString() }, receivedAt: time + Math.min(age, 1) * 1000 });
-  }
-  const result = replayFixture(batch, example === "mapping" ? { ...mapping, tag: 42 } : mapping, time + age * 1000);
+  const [example, setExample] = useState<ReplayCaseId>("fresh");
+  const result = evaluateReplayCase(example, age);
   return (
     <section className="replay">
       <div>
@@ -40,12 +22,12 @@ function Replay() {
         <a className="inline" href="#review/assets/L08-IAQ/SE/bms">Inspect the proposed sensor →</a>
       </div>
       <div>
-        <label>Replay case<select aria-label="Replay case" value={example} onChange={(e) => setExample(e.target.value)}>
-          {cases.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+        <label>Replay case<select aria-label="Replay case" value={example} onChange={(e) => setExample(e.target.value as ReplayCaseId)}>
+          {REPLAY_CASES.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
         </select></label>
         <label>Sample age · {age} s<input aria-label="Sample age" aria-valuetext={`${age} seconds (${age >= 60 ? "expired" : "fresh"})`} type="range" min={0} max={120}
           value={age} onChange={(e) => setAge(Number(e.target.value))} /></label>
-        <output>{result.state === "accepted" ? `${result.value} ppm · accepted fixture` : `Withheld · ${result.state}`}</output>
+        <output aria-live="polite">{result.state === "accepted" ? `${result.value} ppm · accepted fixture` : `Withheld · ${result.state}`}</output>
       </div>
     </section>
   );

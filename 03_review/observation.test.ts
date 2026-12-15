@@ -183,3 +183,35 @@ test("parseCanonicalUtc and observation validator enforce 4-digit canonical UTC 
   assert.deepEqual(checkFixture(row, binding, received, 999_999_999_999_999), invalid);
   assert.deepEqual(replayFixture([{ raw: row, receivedAt: received }], binding, 9_000_000_000_000_000), invalid);
 });
+
+test("evaluateReplayCase covers all interactive Reading quality lab cases including newer invalid-quality and late-after-gap regressions", async () => {
+  const { evaluateReplayCase, REPLAY_CASES } = await import("../02_build/output/observation.ts");
+  assert.equal(REPLAY_CASES.length, 12);
+
+  // Fresh boundary: 59 s accepted, 60 s stale
+  assert.deepEqual(evaluateReplayCase("fresh", 59).state, "accepted");
+  assert.equal(evaluateReplayCase("fresh", 59).value, 700);
+  assert.deepEqual(evaluateReplayCase("fresh", 60), { state: "stale", value: null });
+
+  // Both .local/START.md validator regressions exposed in interactive replay
+  assert.deepEqual(evaluateReplayCase("bad-quality", 0), { state: "invalid", value: null });
+  assert.deepEqual(evaluateReplayCase("bad-quality", 30), { state: "invalid", value: null });
+  assert.deepEqual(evaluateReplayCase("late-gap", 0), { state: "missing", value: null });
+  assert.deepEqual(evaluateReplayCase("late-gap", 30), { state: "missing", value: null });
+
+  // Existing interactive cases preserved identically
+  assert.deepEqual(evaluateReplayCase("conflict", 0), { state: "conflict", value: null });
+  assert.deepEqual(evaluateReplayCase("conflict", 5), { state: "conflict", value: null });
+  assert.equal(evaluateReplayCase("late", 10).value, 700);
+  assert.equal(evaluateReplayCase("duplicate", 10).value, 700);
+  assert.deepEqual(evaluateReplayCase("range", 10), { state: "invalid", value: null });
+  assert.deepEqual(evaluateReplayCase("missing", 10), { state: "missing", value: null });
+  assert.deepEqual(evaluateReplayCase("units", 10), { state: "invalid", value: null });
+  assert.deepEqual(evaluateReplayCase("mapping", 10), { state: "restricted", value: null });
+  assert.deepEqual(evaluateReplayCase("simulation", 10), { state: "invalid", value: null });
+  assert.equal(evaluateReplayCase("zero", 10).value, 0);
+
+  // Non-finite or negative sample age fails closed
+  assert.deepEqual(evaluateReplayCase("fresh", -1), { state: "invalid", value: null });
+  assert.deepEqual(evaluateReplayCase("fresh", Number.NaN), { state: "invalid", value: null });
+});

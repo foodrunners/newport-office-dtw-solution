@@ -166,6 +166,10 @@
   stroke-width: .24;
   stroke-dasharray: none;
 }
+.zone-area:focus-visible {
+  stroke: var(--focus);
+  stroke-width: .38;
+}
 .zone-stamp {
   font-size: 1.57px;
   font-weight: 750;
@@ -185,10 +189,15 @@
 .plan-device[aria-current], .plan-device:hover, .plan-device:focus-visible {
   fill: white;
 }
-.plan-device[aria-current] rect, .plan-device:hover rect, .plan-device:focus-visible rect {
+.plan-device[aria-current] rect, .plan-device:hover rect {
   fill: var(--ink);
-  stroke: #f1a741;
+  stroke: #b85400;
   stroke-width: .36;
+}
+.plan-device:focus-visible rect {
+  fill: var(--ink);
+  stroke: var(--focus);
+  stroke-width: .48;
 }
 .service-legend {
   justify-content: center;

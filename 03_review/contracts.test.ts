@@ -546,3 +546,58 @@ test("buildBimGisSummary and isValidBimGisSummary validate loopback BIM/GIS summ
     false,
   );
 });
+
+test("parseHashRoute safely decodes percent-encoded deep links and shouldPreserveScroll prevents intra-view jump scrolling", async () => {
+  const { parseHashRoute, shouldPreserveScroll } = await import("../02_build/output/route.ts");
+
+  assert.deepEqual(parseHashRoute("#review/assets/VAV%2DSE/SE/cooling"), {
+    section: "review",
+    floor: 0,
+    sub: "assets",
+    item: "VAV-SE",
+    device: "SE",
+    mode: "cooling",
+  });
+  assert.deepEqual(parseHashRoute("#review/historian/recovery/L08-IAQ%2ECO2/late"), {
+    section: "review",
+    floor: 0,
+    sub: "historian",
+    item: "recovery",
+    device: "L08-IAQ.CO2",
+    mode: "late",
+  });
+  assert.deepEqual(parseHashRoute("#site/device/L08%2DAHU"), {
+    section: "site",
+    floor: 0,
+    sub: "device",
+    item: "L08-AHU",
+    device: undefined,
+    mode: undefined,
+  });
+  // Malformed percent-encoding never throws URIError and falls back to raw segment
+  const malformed = parseHashRoute("#review/assets/%ZZ/%E0%A4%A");
+  assert.equal(malformed.section, "review");
+  assert.equal(malformed.sub, "assets");
+  assert.equal(malformed.item, "%ZZ");
+  assert.equal(malformed.device, "%E0%A4%A");
+
+  // Floor bounds & unknown section normalization
+  assert.equal(parseHashRoute("#building/8/cooling/SE/L08-AHU").floor, 8);
+  assert.equal(parseHashRoute("#building/45").floor, 45);
+  assert.equal(parseHashRoute("#building/46").floor, 0);
+  assert.equal(parseHashRoute("#building/0").floor, 0);
+  assert.equal(parseHashRoute("#building/08").floor, 0);
+  assert.equal(parseHashRoute("#unknown/foo").section, "building");
+  assert.equal(parseHashRoute("").section, "building");
+
+  // Scroll preservation rules
+  assert.equal(shouldPreserveScroll("", "#building/8"), true);
+  assert.equal(shouldPreserveScroll("#building/8", "#building/9"), true);
+  assert.equal(shouldPreserveScroll("#site/1839626476/EW14", "#site/1839626476/EW16"), true);
+  assert.equal(shouldPreserveScroll("#site", "#site/1839626476"), false);
+  assert.equal(shouldPreserveScroll("#green/iaq/unconnected", "#green/eui/partial-coverage"), true);
+  assert.equal(shouldPreserveScroll("#review/assets/L08-AHU", "#review/assets/VAV-SE"), true);
+  assert.equal(shouldPreserveScroll("#systems/cooling/SE/L08-AHU", "#systems/cooling/NW/VAV-NW"), true);
+  assert.equal(shouldPreserveScroll("#review/assets/L08-AHU", "#review/historian/recovery/L08-IAQ.CO2"), false);
+  assert.equal(shouldPreserveScroll("#building", "#systems/cooling/SE"), false);
+});
