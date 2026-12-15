@@ -12,14 +12,20 @@ export function totals(rows: Line[], year: number) {
   for (const row of rows) if (row.year === year) sum[row.kind] += row.cents;
   return sum;
 }
+const LINE_KEYS = new Set(["id", "asset", "description", "cents", "year", "kind"]);
+
 export function validated(value: unknown): Line[] {
   const ids = new Set<string>();
   if (!Array.isArray(value) || value.length > 10000) throw Error("Invalid plan size");
   for (const r of value) {
+    const keys = r && typeof r === "object" && !Array.isArray(r) ? Object.keys(r) : null;
     if (
-      !r ||
+      !keys ||
+      keys.length !== LINE_KEYS.size ||
+      !keys.every((k) => LINE_KEYS.has(k)) ||
       typeof r.id !== "string" ||
-      !r.id ||
+      !r.id.trim() ||
+      r.id.length > 64 ||
       ids.has(r.id) ||
       typeof r.description !== "string" ||
       !r.description.trim() ||

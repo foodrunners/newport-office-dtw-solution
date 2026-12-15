@@ -704,7 +704,7 @@
 .hist-drill .b-hist-alert svg,
 .b-gm-selected .b-hist-alert svg,
 .b-inv-maint .b-hist-alert svg,
-.inv-maint .b-hist-alert svg {
+.inv-drill .b-hist-alert svg {
   flex: none;
   margin-top: 2px;
 }

@@ -15,6 +15,7 @@ import {
 export function SelectedGreenIndicator() {
   const [indicatorId, setIndicatorId] = useState<GreenMarkIndicatorId>("iaq");
   const [probeId, setProbeId] = useState<GreenMarkProbeId>("unconnected");
+  const [exportError, setExportError] = useState("");
   const { mode, loading, failed, evaluation, retry } = useGreenMarkEvaluation(indicatorId, probeId);
   const ind = evaluation?.indicator ?? resolveGreenMarkIndicator(indicatorId);
 
@@ -33,7 +34,10 @@ export function SelectedGreenIndicator() {
         <select
           aria-label="Selected Green Mark indicator"
           value={indicatorId}
-          onChange={(e) => setIndicatorId(e.target.value as GreenMarkIndicatorId)}
+          onChange={(e) => {
+            setExportError("");
+            setIndicatorId(e.target.value as GreenMarkIndicatorId);
+          }}
         >
           {greenMarkIndicators.map((item) => (
             <option key={item.id} value={item.id}>
@@ -44,7 +48,10 @@ export function SelectedGreenIndicator() {
         <select
           aria-label="Green Mark evidence test"
           value={probeId}
-          onChange={(e) => setProbeId(e.target.value as GreenMarkProbeId)}
+          onChange={(e) => {
+            setExportError("");
+            setProbeId(e.target.value as GreenMarkProbeId);
+          }}
         >
           {greenMarkProbes.map((p) => (
             <option key={p.id} value={p.id}>
@@ -93,7 +100,14 @@ export function SelectedGreenIndicator() {
           type="button"
           className="secondary"
           disabled={!evaluation || failed}
-          onClick={() => evaluation && downloadReadinessPack(evaluation)}
+          onClick={() => {
+            if (!evaluation) return;
+            setExportError(
+              downloadReadinessPack(evaluation)
+                ? ""
+                : "Export failed validation or browser download was blocked.",
+            );
+          }}
         >
           <Download size={14} /> Export readiness JSON
         </button>
@@ -101,6 +115,12 @@ export function SelectedGreenIndicator() {
           Drill into metric &amp; coverage <ArrowUpRight size={15} />
         </a>
       </div>
+      {exportError && (
+        <div className="b-hist-alert" role="alert">
+          <AlertTriangle size={16} />
+          <div>{exportError}</div>
+        </div>
+      )}
     </section>
   );
 }

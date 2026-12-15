@@ -109,7 +109,9 @@ function Departures({ code, way, now }: Choice & { now: number }) {
     <section className="mrt-import">
       <h2>
         {feed ? "Scheduled departures" : "Next trains"}{" "}
-        <span aria-live="polite">{feed ? "Local GTFS" : "No timetable loaded"}</span>
+        <span aria-live="polite">
+          {busy ? "Reading timetable…" : feed ? "Local GTFS" : "No timetable loaded"}
+        </span>
       </h2>
       {feed ? (
         <>
@@ -524,8 +526,9 @@ function RailScene({ code, way, children }: Choice & { children: ReactNode }) {
             step={0.05}
             value={elapsed}
             onChange={(e) => {
+              const next = Number(e.target.value);
               setPlaying(false);
-              setElapsed(Number(e.target.value));
+              setElapsed(Number.isFinite(next) ? Math.max(0, Math.min(12, next)) : 0);
             }}
           />
           <span>{elapsed.toFixed(1)} s</span>

@@ -40,3 +40,8 @@ test("reject corrupt, duplicate, or unlinked lines without losing saved records"
   ])
     assert.throws(() => validated(value));
 });
+
+test("validated rejects whitespace-only ids and unexpected extra properties from tampered storage", () => {
+  assert.throws(() => validated([{ ...item, id: "   " }]));
+  assert.throws(() => validated([{ ...item, approved: true }]));
+});

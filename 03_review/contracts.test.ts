@@ -601,3 +601,123 @@ test("parseHashRoute safely decodes percent-encoded deep links and shouldPreserv
   assert.equal(shouldPreserveScroll("#review/assets/L08-AHU", "#review/historian/recovery/L08-IAQ.CO2"), false);
   assert.equal(shouldPreserveScroll("#building", "#systems/cooling/SE"), false);
 });
+
+test("isValidHistorianRead deeply validates ageMs, mapping, quarantined parity, summary totals and bucket/arrival fields", async () => {
+  const { isValidHistorianRead, readScenarioHistory, historianScenarios } = await import(
+    "../02_build/output/historian.ts"
+  );
+  const recovery = historianScenarios.find((s) => s.id === "recovery");
+  assert.ok(recovery);
+  const at = recovery.checkpoints[recovery.checkpoints.length - 1].at;
+  const good = readScenarioHistory("recovery", "L08-IAQ.CO2", at);
+  assert.equal(isValidHistorianRead(good, "L08-IAQ.CO2", at), true);
+
+  // Empty datasetRevision must fail closed
+  assert.equal(isValidHistorianRead({ ...good, datasetRevision: "" }, "L08-IAQ.CO2", at), false);
+
+  // Invalid current.ageMs must fail closed (prevents rendering "NaN s")
+  assert.equal(
+    isValidHistorianRead(
+      { ...good, current: { ...good.current, ageMs: Number.NaN } },
+      "L08-IAQ.CO2",
+      at,
+    ),
+    false,
+  );
+  assert.equal(
+    isValidHistorianRead(
+      { ...good, current: { ...good.current, ageMs: -500 } },
+      "L08-IAQ.CO2",
+      at,
+    ),
+    false,
+  );
+  assert.equal(
+    isValidHistorianRead(
+      { ...good, current: { ...good.current, ageMs: "1000" as unknown as number } },
+      "L08-IAQ.CO2",
+      at,
+    ),
+    false,
+  );
+
+  // Missing or mismatched mapping on non-restricted read must fail closed
+  assert.equal(isValidHistorianRead({ ...good, mapping: null }, "L08-IAQ.CO2", at), false);
+  assert.equal(
+    isValidHistorianRead(
+      { ...good, mapping: good.mapping ? { ...good.mapping, unit: "degC" } : null },
+      "L08-IAQ.CO2",
+      at,
+    ),
+    false,
+  );
+
+  // Quarantined list parity with summary.quarantined must be enforced
+  assert.equal(isValidHistorianRead({ ...good, quarantined: "none" }, "L08-IAQ.CO2", at), false);
+  assert.equal(
+    isValidHistorianRead(
+      { ...good, quarantined: [{ receivedAt: at, reason: "tampered" }] },
+      "L08-IAQ.CO2",
+      at,
+    ),
+    false,
+  );
+
+  // Summary bucket state counts must sum to totalBuckets and match series
+  assert.equal(
+    isValidHistorianRead(
+      { ...good, summary: { ...good.summary, accepted: good.summary.accepted + 1 } },
+      "L08-IAQ.CO2",
+      at,
+    ),
+    false,
+  );
+
+  // Bucket latestReceivedAt, late boolean, revisions non-empty positive ints must be enforced
+  assert.equal(
+    isValidHistorianRead(
+      {
+        ...good,
+        series: [{ ...good.series[0], latestReceivedAt: good.series[0].receivedAt - 1 }, ...good.series.slice(1)],
+      },
+      "L08-IAQ.CO2",
+      at,
+    ),
+    false,
+  );
+  assert.equal(
+    isValidHistorianRead(
+      {
+        ...good,
+        series: [{ ...good.series[0], late: "yes" as unknown as boolean }, ...good.series.slice(1)],
+      },
+      "L08-IAQ.CO2",
+      at,
+    ),
+    false,
+  );
+  assert.equal(
+    isValidHistorianRead(
+      {
+        ...good,
+        series: [{ ...good.series[0], revisions: [] }, ...good.series.slice(1)],
+      },
+      "L08-IAQ.CO2",
+      at,
+    ),
+    false,
+  );
+
+  // Unknown arrival outcome must fail closed
+  assert.equal(
+    isValidHistorianRead(
+      {
+        ...good,
+        arrivals: [{ ...good.arrivals[0], outcome: "forged" as "good" }, ...good.arrivals.slice(1)],
+      },
+      "L08-IAQ.CO2",
+      at,
+    ),
+    false,
+  );
+});

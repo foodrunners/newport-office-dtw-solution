@@ -33,9 +33,9 @@ import {
 } from "./trends";
 const centres = { NW: [-38, -12], NE: [-8, -17], SW: [-41, 17], SE: [-9, 16] };
 
-function exportDay(day: Frame[]) {
-  if (!day.length) return;
-  downloadTextFile(
+function exportDay(day: Frame[]): boolean {
+  if (!day.length) return false;
+  return downloadTextFile(
     `Newport-L08-simulation-${day[0].scenario}.csv`,
     formatSimulationDayCsv(day),
     "text/csv;charset=utf-8",
@@ -306,6 +306,7 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
   const [metric, setMetric] = useState<Metric>(parsed.metric);
   const [minute, setMinute] = useState<number>(parsed.minute);
   const [playing, setPlaying] = useState(false);
+  const [exportError, setExportError] = useState("");
   const syncedNav = useRef(navSeq);
 
   useEffect(() => {
@@ -317,6 +318,7 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
     setRoom(rooms.find((r) => r.id === next.zoneId) ?? rooms[3]);
     setMinute(next.minute);
     setMetric(next.metric);
+    setExportError("");
   }, [name, zoneId, time, field, navSeq]);
 
   const day = useMemo(() => (scenario === "reference" ? refDay : simulate(scenario)), [scenario]);
@@ -363,6 +365,7 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
             value={scenario}
             onChange={(e) => {
               setPlaying(false);
+              setExportError("");
               setScenario(e.target.value as Scenario);
             }}
           >
@@ -373,11 +376,24 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
             ))}
           </select>
         </label>
-        <button type="button" className="secondary" onClick={() => exportDay(day)}>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            setExportError(
+              exportDay(day) ? "" : "Export failed validation or browser download was blocked.",
+            );
+          }}
+        >
           <Download size={16} />
           Export day CSV
         </button>
       </div>
+      {exportError && (
+        <div className="alert" role="alert">
+          {exportError}
+        </div>
+      )}
       <section className="lab-clock" aria-label="Scenario playback">
         <div className="lab-stamp">
           <b>

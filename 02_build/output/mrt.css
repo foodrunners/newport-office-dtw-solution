@@ -82,10 +82,13 @@
   position: absolute;
   inset: 0;
 }
-.mrt-plot a:hover rect:not([fill="transparent"]),
-.mrt-plot a:focus-visible rect:not([fill="transparent"]) {
+.mrt-plot a:hover rect:not([fill="transparent"]) {
   stroke: #153440;
   stroke-width: 4px;
+}
+.mrt-plot a:focus-visible rect:not([fill="transparent"]) {
+  stroke: var(--focus);
+  stroke-width: 5px;
 }
 .mrt-key {
   color: #2b4855;
@@ -358,7 +361,7 @@
   cursor: pointer;
 }
 .mrt-load:focus-within {
-  outline: 3px solid #e08d42;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 .mrt-panel details {
@@ -451,4 +454,7 @@
   .mrt-panel .mrt-import h2 {
     font-size: 15px;
   }
+}
+.mrt-plot a:focus-visible {
+  outline: none;
 }

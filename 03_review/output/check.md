@@ -1,5 +1,17 @@
 pass
-# Review · Queue 6 loopback HTTP/1.1 edge hardening, safe hash routing, Reading quality lab & WebGL/SVG accessibility
+# Review · Queue 6 loopback query/length & store lock hardening, deep Historian/Cost/MRT/GTFS contracts, uniform export alerts & WCAG 1.4.11 focus polish
+
+- `npm run check` (78 files linted with 0 warnings, strict TypeScript, 111/111 Node tests, `dist/index.html` SHA-256 `52417c33a84fa29b3b2d55212e6bfb6a892376e4d399534d25b55662428da27a`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in Node unit/API tests (`03_review/{api,historian,contracts,cost,mrt,gtfs}.test.ts`):
+  - Loopback rejects dangling/consecutive `&` query segments on API endpoints with `400 { error: "unexpected-parameter" }` and sends explicit `Content-Length: 0` (no `Transfer-Encoding: chunked`) on empty non-API `404`/`405`/`403` replies.
+  - Disposable historian store normalizes lock keys case-insensitively on Windows and serializes case-variant concurrent rebuilds without stray `.tmp` files.
+  - `isValidHistorianRead` rejects empty `datasetRevision`, invalid/negative `ageMs`, mismatched or missing non-restricted `mapping`, `quarantined` mismatch, tampered summary bucket counts, invalid `latestReceivedAt`/`late`/`revisions`, and forged arrival outcomes; `cost.ts` `validated()` rejects whitespace-only IDs and extra properties; `mrt.ts` (`trainPose`, `clock`, `railDay`) and `gtfs.ts` (`upcoming`) fail closed on `NaN`/infinite/out-of-range inputs.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - `.mrt-load:focus-within` renders WCAG 1.4.11 compliant `#b85400` (`rgb(184, 84, 0)`) outline; `svg.atlas` exposes `<title>` and active-stop `aria-current="true"`; clicking **Reset map** in `#site/device/L08-AHU` resets zoom in place without navigating away from the inspected device.
+  - Cost Planner moves keyboard focus safely to `Cancel` on clicking `Remove <desc>` and restores focus back to `Remove <desc>` on pressing `Enter` on `Cancel`.
+  - Simulated blob export failure surfaces an explicit visible `role="alert"` across all 8 browser export views (`#cost`, `#building/8`, `#green`, `#review/travel`, `#review/historian`, `#review/investigation`, `#review/assets`, `#simulation`) alongside `#systems`.
+
+## Queue 6 loopback HTTP/1.1 edge hardening, safe percent-decoded hash routing, Reading quality lab & WebGL/SVG accessibility
 
 - `npm run check` (78 files linted with 0 warnings, strict TypeScript, 105/105 Node tests, `dist/index.html` SHA-256 `ccac84054e0f4e37de4fbe4a8874086d45b924681608d9d3227b333b65cfe0e9`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):

@@ -221,6 +221,13 @@ header nav a[aria-current] svg {
   height: 100%;
   display: block;
 }
+.atlas a:focus-visible {
+  outline: none;
+}
+.atlas a:focus-visible circle {
+  stroke: var(--focus);
+  stroke-width: 4.5px;
+}
 .viewer canvas {
   cursor: grab;
   touch-action: none;

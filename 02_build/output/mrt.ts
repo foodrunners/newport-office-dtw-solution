@@ -101,7 +101,19 @@ const holidays = new Set([
   "20271225",
 ]);
 export const dayMs = 86400000;
+const MIN_RAIL_MS = -62135596800000;
+const MAX_RAIL_MS = 253402214400000;
+
 export function railDay(now: number) {
+  if (!Number.isFinite(now) || now < MIN_RAIL_MS || now > MAX_RAIL_MS) {
+    return {
+      date: "1970-01-01",
+      day: patterns[0],
+      minute: 0,
+      eve: false,
+      inCalendar: false,
+    };
+  }
   // Singapore is UTC+08. 03:00 is our display boundary, not an operator rule.
   const sg = now + 8 * 3600000;
   const start = Math.floor((sg - 3 * 3600000) / dayMs) * dayMs;
@@ -124,7 +136,8 @@ export function railDay(now: number) {
   };
 }
 export function clock(minutes: number) {
-  return [Math.floor(minutes / 60) % 24, minutes % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  const safe = Number.isFinite(minutes) ? Math.max(0, Math.floor(minutes)) : 0;
+  return [Math.floor(safe / 60) % 24, safe % 60].map((n) => String(n).padStart(2, "0")).join(":");
 }
 export function boundaries(dir: Direction, { day }: { day: Pattern }) {
   const toMinute = (value: string) => {
@@ -138,7 +151,8 @@ export function boundaries(dir: Direction, { day }: { day: Pattern }) {
 
 // Playback seconds are illustrative. Use arc length, never an entrance point or ETA.
 export function trainPose(track: { p: number[][]; at: number }, seconds: number) {
-  const t = Math.max(0, Math.min(12, seconds));
+  const safeSeconds = Number.isFinite(seconds) ? seconds : 0;
+  const t = Math.max(0, Math.min(12, safeSeconds));
   const phase = t < 5 ? "Approaching" : t <= 7 ? "At station" : t < 12 ? "Departing" : "Departed";
   const step = t < 5 ? -1 : 1;
   let distance = 130 * (Math.max(0, Math.abs(t - 6) - 1) / 5) ** 2;
@@ -149,7 +163,7 @@ export function trainPose(track: { p: number[][]; at: number }, seconds: number)
       dy = next[1] - y,
       length = Math.hypot(dx, dy);
     if (distance <= length || !track.p[i + 2 * step]) {
-      const fraction = Math.min(distance / length, 1);
+      const fraction = length > 0 ? Math.min(distance / length, 1) : 0;
       return {
         x: x + fraction * dx,
         y: y + fraction * dy,

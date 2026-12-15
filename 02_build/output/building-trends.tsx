@@ -190,8 +190,12 @@ export function ZoneTrends({
           step={step}
           value={minute}
           onChange={(e) => {
+            const next = Number(e.target.value);
             play(false);
-            setStudy({ scenario, minute: Number(e.target.value) });
+            setStudy({
+              scenario,
+              minute: Number.isFinite(next) ? Math.max(start, Math.min(end, next)) : start,
+            });
           }}
         />
         <b>{clock(minute)}</b>

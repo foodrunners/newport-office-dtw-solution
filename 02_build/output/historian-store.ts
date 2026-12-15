@@ -175,17 +175,22 @@ export type OpenStoreOptions = Readonly<{
 
 const storeLocks = new Map<string, Promise<unknown>>();
 
+export function storeLockKey(filePath: string, platform: string = process.platform): string {
+  return platform === "win32" ? filePath.toLowerCase() : filePath;
+}
+
 function serializePathOp<T>(filePath: string, task: () => Promise<T>): Promise<T> {
-  const prev = storeLocks.get(filePath) ?? Promise.resolve();
+  const key = storeLockKey(filePath);
+  const prev = storeLocks.get(key) ?? Promise.resolve();
   const next = prev.then(task);
   const tail = next.then(
     () => undefined,
     () => undefined,
   );
   const settled = tail.then(() => {
-    if (storeLocks.get(filePath) === settled) storeLocks.delete(filePath);
+    if (storeLocks.get(key) === settled) storeLocks.delete(key);
   });
-  storeLocks.set(filePath, settled);
+  storeLocks.set(key, settled);
   return next;
 }
 

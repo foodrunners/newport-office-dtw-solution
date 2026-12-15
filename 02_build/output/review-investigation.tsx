@@ -26,9 +26,9 @@ function formatUtcDay(iso: string): string {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 }
 
-function exportInvestigation(report: InvestigationReport) {
-  if (!validateInvestigationReport(report).valid) return;
-  downloadTextFile(
+function exportInvestigation(report: InvestigationReport): boolean {
+  if (!validateInvestigationReport(report).valid) return false;
+  return downloadTextFile(
     `newport-investigation-${report.scenario}-${report.focusZone}-${report.minute}.json`,
     JSON.stringify(report, null, 2),
     "application/json",
@@ -41,6 +41,7 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
   const [focusZone, setFocusZone] = useState<Zone["id"]>(initial.zone);
   const [minute, setMinute] = useState<number>(initial.minute);
   const [showAllMaint, setShowAllMaint] = useState(false);
+  const [exportError, setExportError] = useState("");
 
   // Read-only synthetic maintenance history: fetched from local API on loopback, bundled offline.
   const maint = useMaintenanceHistory();
@@ -53,9 +54,11 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
     setScenario(next.scenario);
     setFocusZone(next.zone);
     setMinute(next.minute);
+    setExportError("");
   }, [selected, zone, layer]);
 
   const updateSelection = (nextScenario: Scenario, nextZone: Zone["id"], nextMinute: number) => {
+    setExportError("");
     setScenario(nextScenario);
     setFocusZone(nextZone);
     setMinute(nextMinute);
@@ -96,7 +99,13 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
             type="button"
             className="secondary"
             disabled={maintRecords === null || maintFailed}
-            onClick={() => exportInvestigation(report)}
+            onClick={() => {
+              setExportError(
+                exportInvestigation(report)
+                  ? ""
+                  : "Export failed validation or browser download was blocked.",
+              );
+            }}
           >
             <Download size={16} /> Export investigation JSON
           </button>
@@ -105,6 +114,12 @@ export function InvestigationDrilldown({ selected, zone, layer }: Selection) {
           </a>
         </div>
       </div>
+
+      {exportError && (
+        <div className="alert" role="alert">
+          {exportError}
+        </div>
+      )}
 
       <fieldset className="inv-preset-bar" aria-label="Core operational distinctions">
         {investigationPresets.map((preset) => (

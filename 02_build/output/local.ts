@@ -146,7 +146,7 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
     ) => {
       const headers: Record<string, string> = { ...extraHeaders };
       if (contentType) headers["Content-Type"] = contentType;
-      if (body !== undefined) headers["Content-Length"] = String(Buffer.byteLength(body, "utf8"));
+      headers["Content-Length"] = body !== undefined ? String(Buffer.byteLength(body, "utf8")) : "0";
       res.writeHead(status, headers);
       res.end(req.method === "HEAD" ? undefined : body);
     };
@@ -202,7 +202,12 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
         sendError(400, "invalid-request-target");
         return;
       }
-      if (isApiRequest && rawUrl.includes("?") && url.search === "") {
+      const qIndex = rawUrl.indexOf("?");
+      if (
+        isApiRequest &&
+        qIndex !== -1 &&
+        (url.search === "" || rawUrl.slice(qIndex + 1).split("&").some((part) => part.length === 0))
+      ) {
         send(400, "application/json; charset=utf-8", JSON.stringify({ error: "unexpected-parameter" }));
         return;
       }

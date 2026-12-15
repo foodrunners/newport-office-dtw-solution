@@ -15,9 +15,9 @@ import { zones } from "./services";
 const systems = { cooling: "Cooling", power: "Electrical", bms: "BMS" };
 const metrics = { cooling: "temp", power: "power", bms: "co2" } as const;
 
-function save(model: typeof register) {
-  if (!validateRegisterGeometry(model).passed) return;
-  downloadTextFile(
+function save(model: typeof register): boolean {
+  if (!validateRegisterGeometry(model).passed) return false;
+  return downloadTextFile(
     "newport-l08-proposed.geojson",
     JSON.stringify(model),
     "application/geo+json",
@@ -29,6 +29,7 @@ export function Register({ selected, zone, layer }: Selection) {
   const local = mode === "local-api";
   const [query, setQuery] = useState("");
   const [conflictProbe, setConflictProbe] = useState(false);
+  const [exportError, setExportError] = useState("");
 
   const geometry = useMemo(
     () => (summary ? summary.geometry : model ? validateRegisterGeometry(model) : null),
@@ -83,10 +84,23 @@ export function Register({ selected, zone, layer }: Selection) {
           <p className="kicker">Level 8 · Proposed services · Unified BIM / GIS graph</p>
           <b>{local ? "Local API · study model" : "Offline model"}</b> · No live readings
         </div>
-        <button type="button" className="secondary" onClick={() => save(model)}>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            setExportError(
+              save(model) ? "" : "Export failed validation or browser download was blocked.",
+            );
+          }}
+        >
           <Download size={16} /> Export GeoJSON
         </button>
       </div>
+      {exportError && (
+        <div className="alert" role="alert">
+          {exportError}
+        </div>
+      )}
       <div className="bim-status" data-geometry-passed={geometry.passed ? "true" : "false"}>
         <b>
           {geometry.passed

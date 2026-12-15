@@ -847,6 +847,7 @@ export function defaultPeerPoint(pointId: string): string {
 }
 
 const VALID_BUCKET_STATES = new Set<string>(["accepted", "missing", "conflict", "invalid"]);
+const VALID_ARRIVAL_OUTCOMES = new Set<string>(["good", "missing", "invalid-observation", "quarantined"]);
 const VALID_CURRENT_STATES = new Set<string>([
   "accepted",
   "missing",
@@ -874,6 +875,7 @@ export function isValidHistorianRead(
     payload.schema !== HISTORIAN_SCHEMA ||
     payload.provenance !== "synthetic-fixture" ||
     typeof payload.datasetRevision !== "string" ||
+    payload.datasetRevision.length === 0 ||
     !isCanonicalUtcMs(payload.evaluatedAt) ||
     (expectedAt !== undefined && payload.evaluatedAt !== expectedAt) ||
     typeof payload.evaluatedAtUtc !== "string" ||
@@ -898,6 +900,8 @@ export function isValidHistorianRead(
     (current.observedAt !== null &&
       (typeof current.observedAt !== "string" || parseCanonicalUtc(current.observedAt) === undefined)) ||
     (current.receivedAt !== null && !isCanonicalUtcMs(current.receivedAt)) ||
+    (current.ageMs !== null &&
+      (typeof current.ageMs !== "number" || !Number.isFinite(current.ageMs) || current.ageMs < 0)) ||
     typeof current.maxAgeMs !== "number" ||
     !Number.isFinite(current.maxAgeMs) ||
     current.maxAgeMs <= 0
@@ -908,6 +912,24 @@ export function isValidHistorianRead(
     if (typeof current.value !== "number" || !Number.isFinite(current.value)) return false;
   } else if (current.value !== null) {
     return false;
+  }
+
+  if (current.state === "restricted") {
+    if (payload.mapping !== null) return false;
+  } else {
+    const mapping = payload.mapping;
+    if (
+      !isPlainRecord(mapping) ||
+      mapping.pointId !== current.pointId ||
+      mapping.unit !== current.unit ||
+      mapping.scope !== current.scope ||
+      mapping.source !== current.source ||
+      mapping.nativeTag !== current.nativeTag ||
+      mapping.mappingRevision !== current.mappingRevision ||
+      mapping.maxAgeMs !== current.maxAgeMs
+    ) {
+      return false;
+    }
   }
 
   const summary = payload.summary;
@@ -925,20 +947,35 @@ export function isValidHistorianRead(
     return false;
   }
 
-  if (!Array.isArray(payload.series) || !Array.isArray(payload.arrivals)) return false;
+  if (
+    !Array.isArray(payload.series) ||
+    !Array.isArray(payload.arrivals) ||
+    !Array.isArray(payload.quarantined)
+  ) {
+    return false;
+  }
   if (summary.totalBuckets !== payload.series.length) return false;
+  if (summary.quarantined !== payload.quarantined.length) return false;
+
+  const counts = { accepted: 0, missing: 0, conflict: 0, invalid: 0, late: 0 };
   for (const bucket of payload.series) {
     if (!isPlainRecord(bucket)) return false;
     if (
       typeof bucket.observedAt !== "string" ||
       parseCanonicalUtc(bucket.observedAt) === undefined ||
       !isCanonicalUtcMs(bucket.receivedAt) ||
+      !isCanonicalUtcMs(bucket.latestReceivedAt) ||
+      bucket.latestReceivedAt < bucket.receivedAt ||
       typeof bucket.state !== "string" ||
       !VALID_BUCKET_STATES.has(bucket.state) ||
       typeof bucket.unit !== "string" ||
       typeof bucket.quality !== "string" ||
+      typeof bucket.late !== "boolean" ||
       !Array.isArray(bucket.revisions) ||
+      bucket.revisions.length === 0 ||
+      !bucket.revisions.every((r) => typeof r === "number" && Number.isInteger(r) && r >= 1) ||
       !isNonNegativeInt(bucket.arrivalCount) ||
+      bucket.arrivalCount < 1 ||
       typeof bucket.delayMs !== "number" ||
       !Number.isFinite(bucket.delayMs)
     ) {
@@ -946,15 +983,40 @@ export function isValidHistorianRead(
     }
     if (bucket.state === "accepted") {
       if (typeof bucket.value !== "number" || !Number.isFinite(bucket.value)) return false;
-    } else if (bucket.value !== null) {
-      return false;
+      counts.accepted += 1;
+    } else {
+      if (bucket.value !== null) return false;
+      if (bucket.state === "missing") counts.missing += 1;
+      else if (bucket.state === "conflict") counts.conflict += 1;
+      else if (bucket.state === "invalid") counts.invalid += 1;
     }
+    if (bucket.late) counts.late += 1;
+  }
+  if (
+    summary.accepted !== counts.accepted ||
+    summary.missing !== counts.missing ||
+    summary.conflict !== counts.conflict ||
+    summary.invalid !== counts.invalid ||
+    summary.late !== counts.late
+  ) {
+    return false;
   }
   for (const arrival of payload.arrivals) {
     if (
       !isPlainRecord(arrival) ||
       !isCanonicalUtcMs(arrival.receivedAt) ||
-      typeof arrival.outcome !== "string"
+      typeof arrival.outcome !== "string" ||
+      !VALID_ARRIVAL_OUTCOMES.has(arrival.outcome)
+    ) {
+      return false;
+    }
+  }
+  for (const item of payload.quarantined) {
+    if (
+      !isPlainRecord(item) ||
+      !isCanonicalUtcMs(item.receivedAt) ||
+      typeof item.reason !== "string" ||
+      item.reason.length === 0
     ) {
       return false;
     }

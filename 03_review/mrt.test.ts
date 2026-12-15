@@ -82,3 +82,44 @@ test("each illustrative train follows its selected way, dwells on its stop and l
       }
     }
 });
+
+test("trainPose, clock and railDay fail closed on NaN or out-of-range inputs", async () => {
+  const { trainPose, clock, railDay } = await metro();
+  const track = {
+    p: [
+      [0, 0],
+      [100, 0],
+      [200, 0],
+    ],
+    at: 1,
+  };
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    const pose = trainPose(track, bad);
+    assert.equal(Number.isFinite(pose.x), true);
+    assert.equal(Number.isFinite(pose.y), true);
+    assert.equal(Number.isFinite(pose.angle), true);
+    assert.equal(pose.phase, "Approaching");
+  }
+  const zeroSegPose = trainPose(
+    {
+      p: [
+        [10, 10],
+        [10, 10],
+        [10, 10],
+      ],
+      at: 1,
+    },
+    6,
+  );
+  assert.equal(Number.isFinite(zeroSegPose.x), true);
+  assert.equal(Number.isFinite(zeroSegPose.y), true);
+
+  assert.equal(clock(Number.NaN), "00:00");
+  assert.equal(clock(-5), "00:00");
+
+  for (const badNow of [Number.NaN, Number.POSITIVE_INFINITY, 1e20, -1e20]) {
+    const out = railDay(badNow);
+    assert.equal(out.inCalendar, false);
+    assert.match(out.date, /^\d{4}-\d{2}-\d{2}$/);
+  }
+});

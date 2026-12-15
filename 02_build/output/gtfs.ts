@@ -248,6 +248,9 @@ export function parseSchedule(zip: Uint8Array, limits?: ParseLimits): Schedule {
 
 // Search actual civil dates, including the tail of yesterday and the start of tomorrow.
 export function upcoming(feed: Schedule, now: number, code: Code, direction: 0 | 1) {
+  if (!Number.isFinite(now) || now < -62135596800000 || now > 253402214400000) {
+    return [];
+  }
   const sg = now + 8 * 3600000,
     midnight = Math.floor(sg / dayMs) * dayMs;
   const found: { at: number; id: number; time: string; wait: number; nextDay: boolean }[] = [];

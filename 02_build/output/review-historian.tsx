@@ -116,9 +116,9 @@ function DrillChart({
   );
 }
 
-function saveSyntheticJson(scenario: string, read: HistorianRead) {
-  if (!isValidHistorianRead(read, read.current.pointId)) return;
-  downloadTextFile(
+function saveSyntheticJson(scenario: string, read: HistorianRead): boolean {
+  if (!isValidHistorianRead(read, read.current.pointId)) return false;
+  return downloadTextFile(
     `newport-historian-${scenario}-${read.current.pointId}.json`,
     JSON.stringify(read, null, 2),
     "application/json",
@@ -130,6 +130,7 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
   const [pointId, setPointId] = useState<string>(() => resolvePoint(zone));
   const [peerId, setPeerId] = useState<string>(() => defaultPeerPoint(resolvePoint(zone)));
   const [checkpointId, setCheckpointId] = useState<string>(() => resolveCheckpoint(resolveScenario(selected), layer));
+  const [exportError, setExportError] = useState("");
 
   useEffect(() => {
     const nextScenario = resolveScenario(selected);
@@ -138,6 +139,7 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
     setPointId(nextPoint);
     setPeerId((prev) => (prev === nextPoint ? defaultPeerPoint(nextPoint) : prev));
     setCheckpointId(resolveCheckpoint(nextScenario, layer));
+    setExportError("");
   }, [selected, zone, layer]);
 
   const meta = scenarioById.get(scenario) ?? historianScenarios[0];
@@ -169,7 +171,14 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
             type="button"
             className="secondary"
             disabled={!primary || failed}
-            onClick={() => primary && saveSyntheticJson(scenario, primary)}
+            onClick={() => {
+              if (!primary) return;
+              setExportError(
+                saveSyntheticJson(scenario, primary)
+                  ? ""
+                  : "Export failed validation or browser download was blocked.",
+              );
+            }}
           >
             <Download size={15} /> Export synthetic JSON
           </button>
@@ -178,6 +187,12 @@ export function HistorianDrilldown({ selected, zone, layer }: Selection) {
           </a>
         </div>
       </div>
+
+      {exportError && (
+        <div className="alert" role="alert">
+          {exportError}
+        </div>
+      )}
 
       <div className="hist-drill-bar">
         <label>

@@ -425,3 +425,40 @@ test("historian store rejects Windows reserved names, non-regular targets, overs
     /disposable \.local|symlink/i,
   );
 });
+
+test("historian store normalizes lock keys case-insensitively on Windows and serializes case-variant parallel rebuilds", async (t) => {
+  const { mkdtemp, readdir, rm } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const mod = (await import("../02_build/output/historian-store.ts")) as Record<string, unknown>;
+  assert.equal(typeof mod.storeLockKey, "function", "Expected storeLockKey export");
+  const storeLockKey = mod.storeLockKey as (path: string, platform?: string) => string;
+
+  assert.equal(
+    storeLockKey("C:\\tmp\\CaseSync.ndjson", "win32"),
+    storeLockKey("c:\\tmp\\casesync.ndjson", "win32"),
+  );
+  assert.notEqual(
+    storeLockKey("/tmp/CaseSync.ndjson", "linux"),
+    storeLockKey("/tmp/casesync.ndjson", "linux"),
+  );
+
+  const openHistorianStore = mod.openHistorianStore as (opts: {
+    dir: string;
+    filename: string;
+    rebuild?: boolean;
+  }) => Promise<{ sha256: string }>;
+  const dir = await mkdtemp(resolve(process.cwd(), ".local", "hist-case-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  const results = await Promise.all([
+    openHistorianStore({ dir, filename: "CaseSync.ndjson", rebuild: true }),
+    openHistorianStore({ dir, filename: "casesync.ndjson", rebuild: true }),
+    openHistorianStore({ dir, filename: "CASESYNC.NDJSON", rebuild: true }),
+  ]);
+  for (const r of results) {
+    assert.equal(r.sha256, results[0].sha256);
+  }
+  const entries = await readdir(dir);
+  assert.equal(entries.filter((name) => name.endsWith(".tmp")).length, 0);
+});

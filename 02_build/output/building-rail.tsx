@@ -97,13 +97,14 @@ export function TrainPlayer({
     if (!playing) return;
     const start = origin.current;
     const timer = window.setInterval(() => {
-      const elapsed = Math.min(12, (performance.now() - start) / 1000);
+      const elapsed = Math.max(0, Math.min(12, (performance.now() - start) / 1000));
       setTime(elapsed);
       if (elapsed === 12) setPlaying(false);
     }, 50);
     return () => window.clearInterval(timer);
   }, [playing]);
   useEffect(() => move({ code, way }, t), [code, way, t, move]);
+  const pose = trainPose(stations[code].tracks[way], t);
   return (
     <div className="b-train">
       <button
@@ -121,18 +122,19 @@ export function TrainPlayer({
       <input
         type="range"
         aria-label="Train playback"
-        aria-valuetext={`${code} · ${trainPose(stations[code].tracks[way], t).phase} · ${t.toFixed(1)} s`}
+        aria-valuetext={`${code} · ${pose.phase} · ${t.toFixed(1)} s`}
         min="0"
         max="12"
         step="0.05"
         value={t}
         onChange={(e) => {
+          const next = Number(e.target.value);
           setPlaying(false);
-          setTime(Number(e.target.value));
+          setTime(Number.isFinite(next) ? Math.max(0, Math.min(12, next)) : 0);
         }}
       />
       <span>
-        {code} · {trainPose(stations[code].tracks[way], t).phase}
+        {code} · {pose.phase}
       </span>
     </div>
   );

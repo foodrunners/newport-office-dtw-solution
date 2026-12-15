@@ -657,3 +657,74 @@ test("local server hardens /api exact path, bare query, double-slash, Expect hea
     assert.deepEqual(JSON.parse(res.body), { error: "expectation-failed" });
   }
 });
+
+test("local server rejects dangling/empty query segments and sends Content-Length: 0 on empty non-API replies", async (t) => {
+  const http = await import("node:http");
+  const { start } = await import("../02_build/output/local.ts");
+  const { server, url } = await start("<!doctype html><head></head><body>ok</body>");
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const parsed = new URL(url);
+  const rawReq = (
+    path: string,
+    method = "GET",
+    headers: Record<string, string> = {},
+  ): Promise<{ status: number; body: string; headers: Record<string, string | string[] | undefined> }> =>
+    new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          host: "127.0.0.1",
+          port: Number(parsed.port),
+          method,
+          path,
+          headers: { Host: parsed.host, ...headers },
+        },
+        (res) => {
+          let text = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk) => {
+            text += chunk;
+          });
+          res.on("end", () =>
+            resolve({
+              status: res.statusCode ?? 0,
+              body: text,
+              headers: res.headers,
+            }),
+          );
+        },
+      );
+      req.on("error", reject);
+      req.end();
+    });
+
+  // Dangling or consecutive '&' segments in API query strings must fail closed instead of silently passing URLSearchParams
+  for (const malformedQuery of [
+    "/api/v1/green-mark/summary?indicator=iaq&",
+    "/api/v1/green-mark/summary?&indicator=iaq",
+    "/api/v1/green-mark/summary?indicator=iaq&&probe=unconnected",
+    "/api/v1/transport/changi?mode=rail&",
+    "/api/v1/historian/points?scenario=recovery&point=L08-IAQ.CO2&",
+    "/api/v1/historian/points?scenario=recovery&&point=L08-IAQ.CO2",
+  ]) {
+    const res = await rawReq(malformedQuery);
+    assert.equal(res.status, 400, `Expected 400 for ${malformedQuery}, got ${res.status}`);
+    assert.match(String(res.headers["content-type"] ?? ""), /^application\/json/);
+    assert.deepEqual(JSON.parse(res.body), { error: "unexpected-parameter" });
+  }
+
+  // Empty non-API error responses emit explicit Content-Length: 0 rather than Transfer-Encoding: chunked
+  for (const [path, method, extraHeaders, expectedStatus] of [
+    ["/does-not-exist", "GET", {}, 404],
+    ["/", "POST", {}, 405],
+    ["/", "GET", { Origin: "https://evil.example" }, 403],
+  ] as const) {
+    const res = await rawReq(path, method, extraHeaders);
+    assert.equal(res.status, expectedStatus);
+    assert.equal(res.body, "");
+    assert.equal(res.headers["content-length"], "0", `Expected Content-Length: 0 for ${method} ${path}`);
+    assert.equal(res.headers["transfer-encoding"], undefined);
+  }
+});

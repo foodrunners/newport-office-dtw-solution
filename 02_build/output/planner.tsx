@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Download, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { assets } from "./assets";
 import {
@@ -16,6 +16,12 @@ import { downloadTextFile } from "./local-clients";
 const key = "newport.draft.v1";
 const money = (cents: number) =>
   `S$${(cents / 100).toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+function makeDraftId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `draft-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 function load() {
   try {
     const raw = localStorage.getItem(key);
@@ -25,9 +31,13 @@ function load() {
   }
 }
 function download(rows: Line[]): boolean {
-  const pack = buildCostExport(rows);
-  if (!validateCostExport(pack).valid) return false;
-  return downloadTextFile("newport-draft.json", JSON.stringify(pack, null, 2), "application/json");
+  try {
+    const pack = buildCostExport(rows);
+    if (!validateCostExport(pack).valid) return false;
+    return downloadTextFile("newport-draft.json", JSON.stringify(pack, null, 2), "application/json");
+  } catch {
+    return false;
+  }
 }
 export function Planner({ asset }: { asset?: string }) {
   const [data, setData] = useState(load);
@@ -36,6 +46,19 @@ export function Planner({ asset }: { asset?: string }) {
   const [invalid, setInvalid] = useState<{ description?: boolean; value?: boolean }>({});
   const [year, setYear] = useState(() => clampPlanYear(new Date().getFullYear()));
   const [removing, setRemoving] = useState("");
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
+  const removeBtnRefs = useRef(new Map<string, HTMLButtonElement>());
+  const restoreFocusId = useRef("");
+
+  useEffect(() => {
+    if (removing) {
+      cancelBtnRef.current?.focus();
+    } else if (restoreFocusId.current) {
+      const target = removeBtnRefs.current.get(restoreFocusId.current);
+      restoreFocusId.current = "";
+      target?.focus();
+    }
+  }, [removing]);
   function reloadDrafts() {
     setData(load());
     setError("");
@@ -78,7 +101,7 @@ export function Planner({ asset }: { asset?: string }) {
     const kind = input.get("kind") === "OPEX" ? "OPEX" : "CAPEX";
     if (
       save([
-        { id: crypto.randomUUID(), asset: String(input.get("asset")), kind, year, cents, description },
+        { id: makeDraftId(), asset: String(input.get("asset")), kind, year, cents, description },
         ...data.rows,
       ])
     )
@@ -224,15 +247,32 @@ export function Planner({ asset }: { asset?: string }) {
                   <b>{money(r.cents)}</b>
                   {removing === r.id ? (
                     <div className="actions">
-                      <button type="button" onClick={() => save(data.rows.filter((l) => l.id !== r.id))}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          restoreFocusId.current = "";
+                          save(data.rows.filter((l) => l.id !== r.id));
+                        }}
+                      >
                         Remove
                       </button>
-                      <button type="button" onClick={() => setRemoving("")}>
+                      <button
+                        ref={cancelBtnRef}
+                        type="button"
+                        onClick={() => {
+                          restoreFocusId.current = r.id;
+                          setRemoving("");
+                        }}
+                      >
                         Cancel
                       </button>
                     </div>
                   ) : (
                     <button
+                      ref={(el) => {
+                        if (el) removeBtnRefs.current.set(r.id, el);
+                        else removeBtnRefs.current.delete(r.id);
+                      }}
                       type="button"
                       aria-label={`Remove ${r.description}`}
                       onClick={() => setRemoving(r.id)}

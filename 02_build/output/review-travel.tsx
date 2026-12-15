@@ -18,10 +18,10 @@ import {
   type TransportScenarioId,
 } from "./transport";
 
-function downloadChangiPack(evaluation: TransportEvaluation) {
+function downloadChangiPack(evaluation: TransportEvaluation): boolean {
   const pack = buildChangiExport(evaluation, new Date().toISOString());
-  if (!validateChangiExport(pack).valid) return;
-  downloadTextFile(
+  if (!validateChangiExport(pack).valid) return false;
+  return downloadTextFile(
     `newport-changi-${evaluation.mode}-${evaluation.scenarioId}-${evaluation.terminal}.json`,
     JSON.stringify(pack, null, 2),
     "application/json",
@@ -84,9 +84,11 @@ export function TravelGate({
     evaluation: ev,
     retry,
   } = useChangiEvaluation(mode, scenarioId, terminal);
+  const [exportError, setExportError] = useState("");
   const localApi = clientMode === "local-api";
 
   const handleModeChange = (nextMode: TransportMode) => {
+    setExportError("");
     const meta = changiScenarios.find((s) => s.id === scenarioId);
     const nextScenario: TransportScenarioId =
       meta && !meta.appliesTo.includes(nextMode) ? "unconnected" : scenarioId;
@@ -96,6 +98,7 @@ export function TravelGate({
   };
 
   const handleScenarioChange = (nextScenario: TransportScenarioId) => {
+    setExportError("");
     const meta = changiScenarios.find((s) => s.id === nextScenario);
     const nextMode: TransportMode = meta && !meta.appliesTo.includes(mode) ? meta.defaultMode : mode;
     setMode(nextMode);
@@ -104,6 +107,7 @@ export function TravelGate({
   };
 
   const handleTerminalChange = (nextTerminal: ChangiTerminal) => {
+    setExportError("");
     setTerminal(nextTerminal);
     location.hash = `review/travel/${mode}/${scenarioId}/${nextTerminal}`;
   };
@@ -126,7 +130,14 @@ export function TravelGate({
             type="button"
             className="secondary"
             disabled={!ev || failed}
-            onClick={() => ev && downloadChangiPack(ev)}
+            onClick={() => {
+              if (!ev) return;
+              setExportError(
+                downloadChangiPack(ev)
+                  ? ""
+                  : "Export failed validation or browser download was blocked.",
+              );
+            }}
           >
             <Download size={15} /> Export readiness JSON
           </button>
@@ -135,6 +146,12 @@ export function TravelGate({
           </a>
         </div>
       </div>
+
+      {exportError && (
+        <div className="alert" role="alert">
+          {exportError}
+        </div>
+      )}
 
       <div className="trv-controls">
         <label>

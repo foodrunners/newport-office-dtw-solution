@@ -945,6 +945,72 @@ with sync_playwright() as p:
         f"SVG plan-device focus stroke still uses low-contrast #f1a741: {focused_stroke!r}"
     )
 
+    # Session 12 — WCAG 1.4.11 focus contrast on MRT GTFS import label, Site SVG accessibility + device Reset map,
+    # Planner Remove/Cancel keyboard focus management, and uniform fail-closed export error alerts across all views
+    qpage.goto(uri + "#site/1839626476", wait_until="load")
+    qpage.locator(".mrt-load input[type='file']").focus()
+    mrt_load_outline = qpage.locator(".mrt-load").evaluate("el => getComputedStyle(el).outlineColor")
+    assert mrt_load_outline == "rgb(184, 84, 0)", (
+        f"Expected WCAG 1.4.11 #b85400 outline on .mrt-load:focus-within, got {mrt_load_outline!r}"
+    )
+
+    qpage.goto(uri + "#site", wait_until="load")
+    assert qpage.locator("svg.atlas > title").count() == 1, "Expected <title> inside svg.atlas"
+    qpage.locator('svg.atlas a', has_text="Bus").first.click()
+    expect(qpage.locator('svg.atlas a[aria-current="true"]')).to_have_count(1)
+    qpage.goto(uri + "#site/device/L08-AHU", wait_until="load")
+    qpage.get_by_role("button", name="Zoom in").click()
+    qpage.get_by_role("button", name="Reset map").click()
+    assert qpage.evaluate("location.hash") == "#site/device/L08-AHU", (
+        f"Reset map navigated away from inspected device: {qpage.evaluate('location.hash')!r}"
+    )
+
+    # Planner keyboard focus moves safely to Cancel on Remove click and returns to Remove button on Cancel
+    qpage.goto(uri + "#cost", wait_until="load")
+    qpage.evaluate("localStorage.clear()")
+    qpage.reload(wait_until="load")
+    qpage.get_by_label("Description").fill("Focus check item")
+    qpage.get_by_label("Amount (SGD)").fill("125.00")
+    qpage.get_by_role("button", name="Save cost").click()
+    qpage.get_by_role("button", name="Remove Focus check item").click()
+    active_on_confirm = qpage.evaluate("document.activeElement && document.activeElement.textContent.trim()")
+    assert active_on_confirm == "Cancel", f"Expected focus on Cancel button, got {active_on_confirm!r}"
+    qpage.keyboard.press("Enter")
+    active_after_cancel = qpage.evaluate("document.activeElement && document.activeElement.getAttribute('aria-label')")
+    assert active_after_cancel == "Remove Focus check item", (
+        f"Expected focus restored to Remove button after Cancel, got {active_after_cancel!r}"
+    )
+
+    # Uniform fail-closed export error alerts when blob creation fails across all export routes
+    export_routes = [
+        ("#cost", "Export all years"),
+        ("#building/8", "Export readiness JSON"),
+        ("#green/iaq/unconnected", "Export readiness JSON"),
+        ("#review/travel/rail/unconnected/T1", "Export readiness JSON"),
+        ("#review/historian/recovery/L08-IAQ.CO2", "Export synthetic JSON"),
+        ("#review/investigation/ahu-fan/SE/660", "Export investigation JSON"),
+        ("#review/assets/L08-AHU", "Export GeoJSON"),
+        ("#simulation/reference/SE/co2", "Export day CSV"),
+    ]
+    for route_hash, btn_name in export_routes:
+        qpage.goto(uri + route_hash, wait_until="load")
+        qpage.evaluate("""() => {
+          window.__origCreateObjUrl = URL.createObjectURL;
+          URL.createObjectURL = () => { throw new Error("Simulated blob failure"); };
+        }""")
+        qpage.get_by_role("button", name=btn_name).first.click()
+        alerts = qpage.locator('[role="alert"]')
+        found_export_alert = False
+        for i in range(alerts.count()):
+            txt = alerts.nth(i).inner_text().lower()
+            if "export" in txt or "download" in txt:
+                found_export_alert = True
+                break
+        qpage.evaluate("""() => {
+          if (window.__origCreateObjUrl) URL.createObjectURL = window.__origCreateObjUrl;
+        }""")
+        assert found_export_alert, f"Silent export failure on {route_hash} ({btn_name}) — expected visible role='alert'"
+
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()
 

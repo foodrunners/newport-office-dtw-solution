@@ -152,3 +152,11 @@ test("empty archive, inverted or multi-row feed_info and compressed/inflated ZIP
   assert.throws(() => parseSchedule(validZip, { maxZipBytes: validZip.length - 1 }), /GTFS ZIP/);
   assert.throws(() => parseSchedule(validZip, { maxUnzippedBytes: 128 }), /exceed/i);
 });
+
+test("upcoming fails closed returning empty list on NaN or out-of-range timestamps", async () => {
+  const { parseSchedule, upcoming } = await reader();
+  const feed = parseSchedule(zip());
+  for (const badNow of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 1e20, -1e20]) {
+    assert.deepEqual(upcoming(feed, badNow, "CC32", 0), []);
+  }
+});

@@ -81,7 +81,7 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
   const [cx, cz] = devicePos ? devicePos : active ? active.p : [0, -104];
   const span = (devicePos ? 340 : 660) / zoom;
   const center = () => {
-    location.hash = "site";
+    if (!deviceMode) location.hash = "site";
     setZoom(1);
   };
   return (
@@ -92,6 +92,7 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
           viewBox={`${cx - span / 2} ${cz - span / 2} ${span} ${span}`}
           aria-label="North-up street context and transport stops around Newport Plaza"
         >
+          <title>North-up street context and transport stops around Newport Plaza</title>
           {baseMap}
           <g transform={`scale(${1 / zoom})`}>
             <rect x={-45} y={-61} width={90} height={23} rx={5} fill="#113340" />
@@ -101,7 +102,11 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
           </g>
           {d.stops.map((s) => (
             <g key={s.id} transform={`translate(${s.p}) scale(${1 / zoom})`}>
-              <a href={`#site/${s.id}`} aria-label={`Locate ${s.name}`}>
+              <a
+                href={`#site/${s.id}`}
+                aria-label={`Locate ${s.name}`}
+                aria-current={sel === s.id ? "true" : undefined}
+              >
                 <title>
                   {s.name} · {s.ref}
                 </title>
