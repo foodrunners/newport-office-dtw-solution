@@ -140,12 +140,12 @@ function Departures({ code, way, now }: Choice & { now: number }) {
       {error && <p role="alert">{error}</p>}
       <div className="mrt-files">
         <label className="mrt-load">
-          <Upload size={15} />
+          <Upload size={15} aria-hidden="true" />
           {busy ? "Reading…" : feed ? "Replace ZIP" : "Import GTFS ZIP"}
           <input
             ref={fileInputRef}
             type="file"
-            aria-label="Import GTFS ZIP"
+            aria-label={busy ? "Reading…" : feed ? "Replace ZIP" : "Import GTFS ZIP"}
             accept=".zip,application/zip"
             disabled={busy}
             onChange={(e) => {

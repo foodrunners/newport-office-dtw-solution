@@ -1,5 +1,15 @@
 pass
-# Review · Queue 6 null-safe geometry validator, fatal UTF-8 CLI HTML loader, Cost control-char UX, API crosswalk wiring & same-scenario playback pause
+# Review · Queue 6 pre-read HTML loader/start guards, strict GTFS CSV/ID/limit hardening, Building 3D airflow phase persistence & MRT Label-in-Name parity
+
+- `npm run check` (80 files linted with 0 warnings, strict TypeScript, 135/135 Node tests, `dist/index.html` SHA-256 `156a387791d1174380079d8c1e4afa0f10f99cae6b885ac551018f40b307d67d`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in Node unit/API tests (`03_review/{api,gtfs}.test.ts`):
+  - `readStudyHtml` fails closed cleanly on directories, symlinks/junctions, non-`file:` URLs, empty paths, invalid `maxBytes` (`0`, negative, float, `NaN`, `Infinity`, unsafe integer), and NUL bytes (`\0`) before reading oversized files into memory; `start()` mirrors the NUL-byte and 16 MiB HTML byte-cap guards.
+  - `parseSchedule` enforces strict RFC 4180 CSV field quoting (rejecting mid-field/trailing unquoted quotes like `"Platform, 1"extra` and `Marina"Bay` while accepting escaped doubled quotes `"Platform ""1"", main"`), rejects empty `stop_id`, empty rail `route_id`, and empty rail `service_id`, and fails closed on non-`Uint8Array` input or invalid `ParseLimits`.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - `#building/8/cooling/SE/L08-AHU` (home workspace with memoized route): playing and pausing 3D airflow then switching equipment via `Equipment on route` (`L08-AHU` → `VAV-SE` → `L08-AHU`) preserves the exact paused 3D airflow arrow phase (`b_after_switch == b_paused`), matching `#systems/cooling/SE/L08-AHU/3d`.
+  - `#site/1839626476` (loopback MRT board): after loading a valid synthetic GTFS ZIP, the file input updates its accessible name to `"Replace ZIP"` (matching visible label text for WCAG 2.5.3 Label in Name) and restores `"Import GTFS ZIP"` after clicking `Remove file`.
+
+## Queue 6 null-safe geometry validator, fatal UTF-8 CLI HTML loader, Cost control-char UX, API crosswalk wiring & same-scenario playback pause
 
 - `npm run check` (80 files linted with 0 warnings, strict TypeScript, 133/133 Node tests, `dist/index.html` SHA-256 `9429f799354367c77522446b5b52f22cc9ed24b6ca5ca9f7a333878e10aa16aa`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in Node unit/API tests (`03_review/{bim_gis,api,cost}.test.ts`):

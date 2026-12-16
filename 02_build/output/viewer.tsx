@@ -99,6 +99,8 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
   const overlay = model.getObjectByName(level ? "equipment" : "crown");
   let circuits: T.Group | undefined;
   let air: ReturnType<typeof airOverlay>;
+  let airRouteKey = "";
+  let airPhase = 0;
   let disposed = false;
   function focus(view: View) {
     if (disposed) return;
@@ -241,19 +243,28 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
       renderer.render(scene, cam);
     },
     moveAir(phase: number) {
-      if (disposed || !air) return;
+      if (disposed || !air || !Number.isFinite(phase)) return;
+      airPhase = phase;
       air.move(phase);
       renderer.render(scene, cam);
     },
     showServices(t: Trace, id: string) {
       if (disposed) return;
+      const nextRouteKey = `${t.layer}:${t.zone.id}`;
+      if (nextRouteKey !== airRouteKey) {
+        airRouteKey = nextRouteKey;
+        airPhase = 0;
+      }
       if (circuits) {
         scene.remove(circuits);
         release(circuits);
       }
       circuits = serviceGroup(t, id);
       air = airOverlay(t);
-      if (air) circuits.add(air.group);
+      if (air) {
+        if (airPhase !== 0) air.move(airPhase);
+        circuits.add(air.group);
+      }
       scene.add(circuits);
       paint();
     },
@@ -269,6 +280,8 @@ function create(canvas: HTMLCanvasElement, level: number, cutaway: boolean, mrt:
           null;
       circuits = undefined;
       air = undefined;
+      airRouteKey = "";
+      airPhase = 0;
       release(scene);
       light.shadow.dispose();
       renderer.dispose();

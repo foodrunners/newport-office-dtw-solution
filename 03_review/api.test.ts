@@ -1064,3 +1064,56 @@ test("readStudyHtml, start, and runCli fail closed on invalid UTF-8 bytes, UTF-8
   const validText = await readStudyHtml(bigPath);
   assert.match(validText, /<head>/);
 });
+
+test("readStudyHtml and start enforce regular-file/symlink, non-file URL, safe-integer cap, NUL-byte, and size-cap guards", async (t) => {
+  const { mkdtemp, rm, symlink, writeFile } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { readStudyHtml } = await import("../02_build/output/local.ts");
+
+  const dir = await mkdtemp(resolve(process.cwd(), ".local", "cli-guards-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const validPath = resolve(dir, "valid.html");
+  await writeFile(validPath, "<!doctype html><head></head><body>ok</body>", "utf8");
+
+  // 1. Directory path fails closed with explicit regular-file error (not EISDIR read attempt)
+  await assert.rejects(() => readStudyHtml(dir), /regular file/i);
+
+  // 2. Symlink fails closed when the OS permits symlink creation (junction fallback on Windows)
+  const linkPath = resolve(dir, "link.html");
+  let symlinkCreated = false;
+  try {
+    await symlink(validPath, linkPath, "file");
+    symlinkCreated = true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code !== "EPERM" && code !== "EACCES") throw err;
+  }
+  if (symlinkCreated) {
+    await assert.rejects(() => readStudyHtml(linkPath), /regular file|symlink/i);
+  }
+  const dirLinkPath = resolve(dir, "dir-link");
+  await symlink(dir, dirLinkPath, process.platform === "win32" ? "junction" : "dir");
+  await assert.rejects(() => readStudyHtml(dirLinkPath), /regular file|symlink/i);
+
+  // 3. Non-file URL and empty string fail closed
+  await assert.rejects(() => readStudyHtml(new URL("https://example.com/index.html")), /file: URL/i);
+  await assert.rejects(() => readStudyHtml(""), /Study HTML path/i);
+
+  // 4. Invalid maxBytes values (0, negative, float, NaN, Infinity, unsafe integer) fail closed
+  for (const badMax of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+    await assert.rejects(() => readStudyHtml(validPath, badMax), /positive integer/i);
+  }
+
+  // 5. NUL byte in HTML file or direct start() payload fails closed
+  const nulPath = resolve(dir, "nul.html");
+  await writeFile(nulPath, "<!doctype html><head></head><body>bad\0byte</body>", "utf8");
+  await assert.rejects(() => readStudyHtml(nulPath), /NUL/i);
+  await assert.rejects(() => start("<!doctype html><head></head><body>bad\0byte</body>"), /NUL/i);
+
+  // 6. Direct start() rejects oversized HTML exceeding the 16 MiB cap
+  const oversized = `<!doctype html><head></head><body>${"a".repeat(16 * 1024 * 1024 + 1)}</body>`;
+  await assert.rejects(() => start(oversized), /exceeds allowed limit|size/i);
+});

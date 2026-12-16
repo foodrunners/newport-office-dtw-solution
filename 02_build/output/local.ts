@@ -1,8 +1,8 @@
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
+import { lstat, open } from "node:fs/promises";
 import { createServer, type RequestListener, type Server } from "node:http";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   isCanonicalUtcMs,
   mappingByPoint,
@@ -50,10 +50,41 @@ export async function readStudyHtml(
   htmlPath: string | URL,
   maxBytes = MAX_STUDY_HTML_BYTES,
 ): Promise<string> {
-  if (!Number.isInteger(maxBytes) || maxBytes < 1) {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
     throw new Error("Study HTML byte limit must be a positive integer.");
   }
-  const raw = await readFile(htmlPath);
+  let targetPath: string;
+  if (htmlPath instanceof URL) {
+    if (htmlPath.protocol !== "file:") {
+      throw new Error("Study HTML URL must use the file: URL scheme.");
+    }
+    targetPath = fileURLToPath(htmlPath);
+  } else if (typeof htmlPath === "string" && htmlPath.trim().length > 0) {
+    targetPath = htmlPath;
+  } else {
+    throw new Error("Study HTML path must be a non-empty file path.");
+  }
+  const linkInfo = await lstat(targetPath);
+  if (linkInfo.isSymbolicLink() || !linkInfo.isFile()) {
+    throw new Error("Study HTML path must be a regular file, not a symlink or directory.");
+  }
+  let raw: Buffer;
+  const handle = await open(targetPath, "r");
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) {
+      throw new Error("Study HTML path must be a regular file, not a symlink or directory.");
+    }
+    if (info.size === 0) {
+      throw new Error("Study HTML file is empty.");
+    }
+    if (info.size > maxBytes) {
+      throw new Error(`Study HTML size (${info.size} bytes) exceeds allowed limit (${maxBytes}).`);
+    }
+    raw = await handle.readFile();
+  } finally {
+    await handle.close();
+  }
   if (raw.byteLength === 0) {
     throw new Error("Study HTML file is empty.");
   }
@@ -68,6 +99,9 @@ export async function readStudyHtml(
     html = UTF8_DECODER.decode(raw);
   } catch {
     throw new Error("Study HTML must be valid UTF-8.");
+  }
+  if (html.includes("\0")) {
+    throw new Error("Study HTML must not contain NUL bytes.");
   }
   if (!html.includes("<head>")) {
     throw new Error("Study HTML must include a <head> element for local loopback metadata.");
@@ -147,8 +181,20 @@ export async function start(html: string, storeOptions?: OpenStoreOptions) {
   if (typeof html !== "string") {
     throw new Error("Study HTML must be a string.");
   }
+  if (html.length === 0) {
+    throw new Error("Study HTML file is empty.");
+  }
+  const byteLength = Buffer.byteLength(html, "utf8");
+  if (byteLength > MAX_STUDY_HTML_BYTES) {
+    throw new Error(
+      `Study HTML size (${byteLength} bytes) exceeds allowed limit (${MAX_STUDY_HTML_BYTES}).`,
+    );
+  }
   if (html.startsWith("\uFEFF")) {
     throw new Error("Study HTML must not start with a UTF-8 BOM.");
+  }
+  if (html.includes("\0")) {
+    throw new Error("Study HTML must not contain NUL bytes.");
   }
   if (!html.includes("<head>")) {
     throw new Error("Study HTML must include a <head> element for local loopback metadata.");

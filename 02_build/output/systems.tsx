@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Box, ChevronRight, Download, ExternalLink, Fan, Info, Layers, Network, Scan, Zap } from "lucide-react";
 import { assets } from "./assets";
 import { downloadTextFile } from "./local-clients";
@@ -65,7 +65,7 @@ type Selection = {layerId?: string; zoneId?: string; deviceId?: string; cutaway:
 export function Systems({layerId, zoneId, deviceId, cutaway}: Selection) {
   const layer = layers.find((id) => id === layerId) ?? "cooling";
   const zone = zones.find((z) => z.id === zoneId) ?? zones[3];
-  const route = trace(zone, layer);
+  const route = useMemo(() => trace(zone, layer), [zone, layer]);
   const info = systems[layer];
   const active = deviceOn(route, deviceId);
   const zoneLink = (z: Zone) => url(layer, z, cutaway);

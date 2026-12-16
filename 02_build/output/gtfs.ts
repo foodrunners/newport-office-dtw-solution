@@ -27,25 +27,52 @@ function columns(line: string) {
   if (!line.includes('"')) return line.split(",");
   const result: string[] = [];
   let field = "",
-    quoted = false;
+    quoted = false,
+    atStart = true,
+    closed = false;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
-    if (c === '"') {
-      if (quoted && line[i + 1] === '"') {
-        field += '"';
-        i++;
-      } else quoted = !quoted;
-    } else if (c === "," && !quoted) {
+    if (quoted) {
+      if (c === '"') {
+        if (line[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          quoted = false;
+          closed = true;
+        }
+      } else {
+        field += c;
+      }
+    } else if (c === ",") {
       result.push(field);
       field = "";
-    } else field += c;
+      atStart = true;
+      closed = false;
+    } else if (c === '"') {
+      check(atStart, "Invalid GTFS quotation.");
+      quoted = true;
+      atStart = false;
+    } else {
+      check(!closed, "Invalid GTFS quotation.");
+      field += c;
+      atStart = false;
+    }
   }
   check(!quoted, "Invalid GTFS quotation.");
   return [...result, field];
 }
 function archive(zip: Uint8Array, limits?: ParseLimits) {
+  check(zip instanceof Uint8Array, "Invalid GTFS archive.");
   const zipLimit = limits?.maxZipBytes ?? maxZip;
   const unzippedLimit = limits?.maxUnzippedBytes ?? maxUnzipped;
+  check(
+    Number.isSafeInteger(zipLimit) &&
+      zipLimit >= 1 &&
+      Number.isSafeInteger(unzippedLimit) &&
+      unzippedLimit >= 1,
+    "Invalid GTFS size limit.",
+  );
   check(zip.length > 0, "Empty GTFS archive.");
   check(zip.length <= zipLimit, "Use a GTFS ZIP up to 16 MiB.");
   let bytes = 0;
@@ -185,13 +212,18 @@ export function parseSchedule(zip: Uint8Array, limits?: ParseLimits): Schedule {
   check(services.size, "No GTFS service calendar.");
   const rails = new Set<string>();
   rows("routes", "route_id route_type", (get) => {
-    if (["1", "2", "400", "401", "402"].includes(get("route_type"))) rails.add(get("route_id"));
+    if (["1", "2", "400", "401", "402"].includes(get("route_type"))) {
+      const routeId = get("route_id");
+      check(routeId, "Empty route_id in routes.txt.");
+      rails.add(routeId);
+    }
   });
   const stops = new Map<string, string>(),
     parents = new Map<string, string>();
   rows("stops", "stop_id stop_name", (get) => {
-    const id = get("stop_id"),
-      code = identify(get("stop_code")) ?? identify(get("stop_name")) ?? aliases.get(id);
+    const id = get("stop_id");
+    check(id, "Empty stop_id in stops.txt.");
+    const code = identify(get("stop_code")) ?? identify(get("stop_name")) ?? aliases.get(id);
     if (code) stops.set(id, code);
     if (get("parent_station")) parents.set(id, get("parent_station"));
   });
@@ -205,7 +237,10 @@ export function parseSchedule(zip: Uint8Array, limits?: ParseLimits): Schedule {
   >();
   rows("trips", "route_id service_id trip_id", (get) => {
     if (rails.has(get("route_id"))) {
-      check(get("trip_id") && !trips.has(get("trip_id")), "Duplicate or empty trip.");
+      check(
+        get("trip_id") && get("service_id") && !trips.has(get("trip_id")),
+        "Duplicate or empty trip.",
+      );
       trips.set(get("trip_id"), { service: get("service_id"), calls: [] });
     }
   });

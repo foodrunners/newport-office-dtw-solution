@@ -714,9 +714,11 @@ with sync_playwright() as p:
         gtfs_input.set_input_files({"name": "valid.zip", "mimeType": "application/zip", "buffer": buf.getvalue()})
         remove_btn = lpage.locator(".mrt-import").get_by_role("button", name="Remove file")
         expect(remove_btn).to_be_visible()
+        expect(lpage.locator('input[aria-label="Replace ZIP"]')).to_have_count(1)
         assert lpage.locator('.mrt-import [role="alert"]').count() == 0
         remove_btn.click()
         expect(lpage.locator(".mrt-import")).to_contain_text("No timetable loaded")
+        expect(lpage.locator('input[aria-label="Import GTFS ZIP"]')).to_have_count(1)
         assert not lerrors, f"Loopback GTFS/CSP errors: {lerrors}"
         lctx.close()
     finally:
@@ -1399,6 +1401,28 @@ with sync_playwright() as p:
     expect(sim_scrub).to_have_value("390")
     qpage.wait_for_timeout(500)
     expect(sim_scrub).to_have_value("390")
+
+    # Session 20 Slice 3 — Building home workspace (#building/8/cooling/SE/L08-AHU) preserves paused
+    # 3D airflow arrow phase across same-route equipment switches via viewer.tsx (memoized route)
+    qpage.goto(uri + "#building/8/cooling/SE/L08-AHU", wait_until="load")
+    b_canvas3d = qpage.locator("canvas")
+    expect(b_canvas3d).to_be_visible()
+    qpage.wait_for_timeout(150)
+    b_phase0 = b_canvas3d.screenshot()
+    qpage.get_by_role("button", name="Play airflow", exact=True).click()
+    qpage.wait_for_timeout(360)
+    qpage.get_by_role("button", name="Pause airflow", exact=True).click()
+    qpage.wait_for_timeout(150)
+    b_paused = b_canvas3d.screenshot()
+    assert b_paused != b_phase0, "Expected Building 3D airflow cones to advance while playing"
+    qpage.get_by_label("Equipment on route").select_option("VAV-SE")
+    qpage.wait_for_timeout(120)
+    qpage.get_by_label("Equipment on route").select_option("L08-AHU")
+    qpage.wait_for_timeout(150)
+    b_after_switch = b_canvas3d.screenshot()
+    assert b_after_switch == b_paused, (
+        "Expected paused Building 3D airflow arrow phase to persist across same-route equipment switch"
+    )
 
     qpage.goto(uri + "#systems/cooling/SE/L08-AHU/3d", wait_until="load")
     canvas3d = qpage.locator("canvas")

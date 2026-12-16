@@ -160,3 +160,85 @@ test("upcoming fails closed returning empty list on NaN or out-of-range timestam
     assert.deepEqual(upcoming(feed, badNow, "CC32", 0), []);
   }
 });
+
+test("parseSchedule enforces strict CSV quoting, non-empty rail/stop/service IDs, Uint8Array input, and valid limits", async () => {
+  const { parseSchedule } = await reader();
+
+  // 1. Valid RFC 4180 doubled quotes inside a quoted field remain accepted
+  const escapedFeed = parseSchedule(
+    zip({
+      ...files,
+      stops: files.stops.replace('"Platform, 1"', '"Platform ""1"", main"'),
+    }),
+  );
+  assert.equal(escapedFeed.entries.length > 0, true);
+
+  // 2. Malformed mid-field or trailing unquoted quotes fail closed
+  assert.throws(
+    () =>
+      parseSchedule(
+        zip({
+          ...files,
+          stops: files.stops.replace('"Platform, 1"', '"Platform, 1"extra'),
+        }),
+      ),
+    /Invalid GTFS quotation/,
+  );
+  assert.throws(
+    () =>
+      parseSchedule(
+        zip({
+          ...files,
+          stops: files.stops.replace("Marina Bay", 'Marina"Bay'),
+        }),
+      ),
+    /Invalid GTFS quotation/,
+  );
+
+  // 3. Empty stop_id, empty rail route_id, and empty rail service_id fail closed instead of poisoning maps
+  assert.throws(
+    () =>
+      parseSchedule(
+        zip({
+          ...files,
+          stops: `${files.stops}\n,Prince Edward Road,`,
+        }),
+      ),
+    /stop_id/i,
+  );
+  assert.throws(
+    () =>
+      parseSchedule(
+        zip({
+          ...files,
+          routes: `${files.routes}\n,1`,
+        }),
+      ),
+    /route_id/i,
+  );
+  assert.throws(
+    () =>
+      parseSchedule(
+        zip({
+          ...files,
+          trips: `${files.trips}\ncc,orphan,,NoService`,
+        }),
+      ),
+    /Duplicate or empty trip/,
+  );
+
+  // 4. Non-Uint8Array input and malformed ParseLimits fail closed
+  assert.throws(() => parseSchedule(null as unknown as Uint8Array), /Invalid GTFS archive/);
+  assert.throws(() => parseSchedule("not-bytes" as unknown as Uint8Array), /Invalid GTFS archive/);
+  const validZip = zip();
+  for (const badLimits of [
+    { maxZipBytes: 0 },
+    { maxZipBytes: -5 },
+    { maxZipBytes: Number.NaN },
+    { maxZipBytes: 1.5 },
+    { maxUnzippedBytes: 0 },
+    { maxUnzippedBytes: Number.POSITIVE_INFINITY },
+  ]) {
+    assert.throws(() => parseSchedule(validZip, badLimits), /limit/i);
+  }
+});
