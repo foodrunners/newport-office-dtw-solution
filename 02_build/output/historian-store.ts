@@ -22,9 +22,15 @@ const DEFAULT_DIR = resolve(LOCAL_ROOT, "historian");
 const DEFAULT_FILE = "synthetic-v1.ndjson";
 const MAX_STORE_BYTES = 4 * 1024 * 1024;
 const WINDOWS_RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+const INVALID_DIR_CHAR = /[<>:"|?*]/;
 
 function isUnsafeDirSegment(segment: string): boolean {
-  if (segment.length === 0 || segment !== segment.trim() || segment.endsWith(".")) {
+  if (
+    segment.length === 0 ||
+    segment !== segment.trim() ||
+    segment.endsWith(".") ||
+    INVALID_DIR_CHAR.test(segment)
+  ) {
     return true;
   }
   for (let i = 0; i < segment.length; i += 1) {

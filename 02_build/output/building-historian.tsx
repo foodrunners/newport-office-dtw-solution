@@ -152,7 +152,9 @@ export function ZoneHistorian({ zone, deviceId }: { zone: Zone; deviceId?: strin
     peerPointId,
     checkpoint.at,
   );
-  const comparableUnit = Boolean(peer && primary?.mapping?.unit === peer.mapping?.unit);
+  const comparableUnit = Boolean(
+    peer && primary?.mapping?.unit && primary.mapping.unit === peer.mapping?.unit,
+  );
 
   return (
     <section className="b-hist" aria-label="Level 8 synthetic historian">
@@ -237,15 +239,15 @@ export function ZoneHistorian({ zone, deviceId }: { zone: Zone; deviceId?: strin
 
           <div className="b-hist-legend">
             <span>
-              <i className="solid" /> {primaryPointId}
+              <i className="solid" aria-hidden="true" /> {primaryPointId}
             </span>
             {comparableUnit && (
               <span>
-                <i className="dashed" /> {peerPointId}
+                <i className="dashed" aria-hidden="true" /> {peerPointId}
               </span>
             )}
             <span>
-              <i className="gap" /> Gap / withheld
+              <i className="gap" aria-hidden="true" /> Gap / withheld
             </span>
           </div>
 

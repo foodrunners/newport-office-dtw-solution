@@ -1231,6 +1231,102 @@ with sync_playwright() as p:
         f"Expected focus on Draft estimates heading, got {active_after_last}"
     )
 
+    # Session 17 — Focus restoration on self-unmounting Clear search / Remove file / Reload saved drafts,
+    # non-stacking Cost export error on invalid submit, and decorative swatch / MRT north aria-hidden parity
+    qpage.goto(uri + "#review/assets/L08-AHU", wait_until="load")
+    qpage.get_by_label("Find equipment or point").fill("zzzz-no-match")
+    clear_btn = qpage.get_by_role("button", name="Clear search")
+    expect(clear_btn).to_be_visible()
+    clear_btn.focus()
+    qpage.keyboard.press("Enter")
+    expect(qpage.get_by_label("Find equipment or point")).to_have_value("")
+    active_after_clear = qpage.evaluate(
+        "() => ({ tag: document.activeElement?.tagName, type: document.activeElement?.getAttribute('type') || '' })"
+    )
+    assert active_after_clear["tag"] == "INPUT" and active_after_clear["type"] == "search", (
+        f"Expected Clear search to restore focus to search input, got {active_after_clear}"
+    )
+
+    # Site MRT: decorative north indicator aria-hidden and Remove file restores focus to GTFS file input
+    qpage.goto(uri + "#site/13987546455", wait_until="load")
+    expect(qpage.locator(".mrt-maphead > span")).to_have_attribute("aria-hidden", "true")
+    gtfs_buf = io.BytesIO()
+    with zipfile.ZipFile(gtfs_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("agency.txt", "agency_name,agency_timezone\nTest,Asia/Singapore\n")
+        zf.writestr("calendar_dates.txt", "service_id,date,exception_type\nX,20261216,1\n")
+        zf.writestr("routes.txt", "route_id,route_type\nF,1\n")
+        zf.writestr("trips.txt", "route_id,service_id,trip_id\nF,X,1\n")
+        zf.writestr("stops.txt", "stop_id,stop_name\nA,CC32\nB,Cantonment\n")
+        zf.writestr("stop_times.txt", "trip_id,stop_id,stop_sequence,departure_time\n1,A,1,11:30:00\n1,B,2,11:33:00\n")
+    qpage.locator('.mrt-import input[type="file"]').set_input_files(
+        {"name": "focus-check.zip", "mimeType": "application/zip", "buffer": gtfs_buf.getvalue()}
+    )
+    remove_gtfs_btn = qpage.get_by_role("button", name="Remove file")
+    expect(remove_gtfs_btn).to_be_visible()
+    remove_gtfs_btn.focus()
+    qpage.keyboard.press("Enter")
+    expect(remove_gtfs_btn).to_have_count(0)
+    active_after_remove_gtfs = qpage.evaluate(
+        "() => ({ tag: document.activeElement?.tagName, type: document.activeElement?.getAttribute('type') || '' })"
+    )
+    assert active_after_remove_gtfs["tag"] == "INPUT" and active_after_remove_gtfs["type"] == "file", (
+        f"Expected Remove file to restore focus to GTFS file input, got {active_after_remove_gtfs}"
+    )
+
+    # Cost Planner: Reload saved drafts restores focus to ledger heading, and invalid submit clears stale export alert
+    qpage.goto(uri + "#cost", wait_until="load")
+    qpage.evaluate("() => localStorage.removeItem('newport.draft.v1')")
+    qpage.reload(wait_until="load")
+    qpage.locator('input[name="description"]').fill("Pump seal")
+    qpage.locator('input[name="value"]').fill("320.00")
+    qpage.get_by_role("button", name="Save cost").click()
+    # Mutate localStorage externally to trigger stale-storage Reload saved drafts button
+    qpage.evaluate("""() => {
+      const cur = JSON.parse(localStorage.getItem('newport.draft.v1') || '[]');
+      cur.push({ id: 'ext-1', asset: 'L08-AHU', kind: 'OPEX', year: new Date().getFullYear(), cents: 50000, description: 'External tab edit' });
+      localStorage.setItem('newport.draft.v1', JSON.stringify(cur));
+    }""")
+    qpage.locator('input[name="description"]').fill("Local conflicting edit")
+    qpage.locator('input[name="value"]').fill("100.00")
+    qpage.get_by_role("button", name="Save cost").click()
+    reload_btn = qpage.get_by_role("button", name="Reload saved drafts")
+    expect(reload_btn).to_be_visible()
+    reload_btn.focus()
+    qpage.keyboard.press("Enter")
+    expect(qpage.locator('#cost-form-error')).to_have_count(0)
+    expect(qpage.locator(".ledger .line")).to_have_count(2)
+    active_after_reload = qpage.evaluate(
+        "() => ({ tag: document.activeElement?.tagName, text: document.activeElement?.textContent?.trim() || '' })"
+    )
+    assert active_after_reload["tag"] == "H2" and "Draft estimates" in active_after_reload["text"], (
+        f"Expected Reload saved drafts to focus Draft estimates heading, got {active_after_reload}"
+    )
+    # Trigger export error, restore createObjectURL, then submit empty form -> only 1 alert (#cost-form-error), no stacked export alert
+    qpage.evaluate("""() => {
+      window.__origCreateObjectURL = URL.createObjectURL;
+      URL.createObjectURL = () => { throw new Error('simulated blob failure'); };
+    }""")
+    qpage.get_by_role("button", name="Export all years").click()
+    expect(qpage.locator('[role="alert"]')).to_have_count(1)
+    qpage.evaluate("() => { URL.createObjectURL = window.__origCreateObjectURL; }")
+    qpage.locator('input[name="description"]').fill("")
+    qpage.locator('input[name="value"]').fill("")
+    qpage.get_by_role("button", name="Save cost").click()
+    expect(qpage.locator('[role="alert"]')).to_have_count(1)
+    expect(qpage.locator('#cost-form-error[role="alert"]')).to_be_visible()
+
+    # Decorative swatches carry aria-hidden="true" across Building & Systems
+    qpage.goto(uri + "#building/8/cooling/SE/L08-AHU", wait_until="load")
+    unhidden_building = qpage.evaluate("""() => {
+      return [...document.querySelectorAll('.b-hist-legend i, .b-key i')].filter(el => el.getAttribute('aria-hidden') !== 'true').length;
+    }""")
+    assert unhidden_building == 0, f"Expected all Building legend swatches to have aria-hidden='true', found {unhidden_building} without"
+    qpage.goto(uri + "#systems/cooling/SE/L08-AHU", wait_until="load")
+    unhidden_systems = qpage.evaluate("""() => {
+      return [...document.querySelectorAll('.service-legend i')].filter(el => el.getAttribute('aria-hidden') !== 'true').length;
+    }""")
+    assert unhidden_systems == 0, f"Expected all Systems legend swatches to have aria-hidden='true', found {unhidden_systems} without"
+
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()
 

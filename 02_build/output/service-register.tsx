@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { validateRegisterGeometry } from "./geometry-validation";
 import { mappingByPoint } from "./historian";
@@ -28,6 +28,7 @@ export function Register({ selected, zone, layer }: Selection) {
   const { mode, failed, model, summary, retry } = useServiceRegister();
   const local = mode === "local-api";
   const [query, setQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [conflictProbe, setConflictProbe] = useState(false);
   const exportScopeKey = `${selected || "L08-AHU"}:${query}:${conflictProbe}`;
   const [exportFailure, setExportFailure] = useState<{ key: string; message: string } | null>(null);
@@ -132,6 +133,7 @@ export function Register({ selected, zone, layer }: Selection) {
           <label>
             Find equipment or point
             <input
+              ref={searchInputRef}
               type="search"
               placeholder="AHU-S, L08-IAQ.CO2, airflow, metering…"
               value={query}
@@ -160,7 +162,14 @@ export function Register({ selected, zone, layer }: Selection) {
               <div>
                 <p>No match. Try a device, function, zone or point ID.</p>
                 {query.trim() && (
-                  <button type="button" className="secondary" onClick={() => setQuery("")}>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      setQuery("");
+                      searchInputRef.current?.focus();
+                    }}
+                  >
                     Clear search
                   </button>
                 )}

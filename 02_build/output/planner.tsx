@@ -51,6 +51,7 @@ export function Planner({ asset }: { asset?: string }) {
   const ledgerHeadingRef = useRef<HTMLHeadingElement>(null);
   const removeBtnRefs = useRef(new Map<string, HTMLButtonElement>());
   const restoreFocusId = useRef("");
+  const [reloadFocusSeq, setReloadFocusSeq] = useState(0);
 
   useEffect(() => {
     if (removing) {
@@ -65,13 +66,20 @@ export function Planner({ asset }: { asset?: string }) {
       }
     }
   }, [removing]);
+  useEffect(() => {
+    if (reloadFocusSeq > 0 && !data.blocked) {
+      ledgerHeadingRef.current?.focus();
+    }
+  }, [reloadFocusSeq, data.blocked]);
   function reloadDrafts() {
-    setData(load());
+    const next = load();
+    setData(next);
     setError("");
     setExportError("");
     setStaleStorage(false);
     setInvalid({});
     setRemoving("");
+    if (!next.blocked) setReloadFocusSeq((n) => n + 1);
   }
   function save(rows: Line[]) {
     try {
@@ -97,6 +105,7 @@ export function Planner({ asset }: { asset?: string }) {
   }
   function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setExportError("");
     const form = e.currentTarget;
     const input = new FormData(form);
     const description = String(input.get("description")).trim();

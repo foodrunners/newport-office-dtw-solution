@@ -1,5 +1,19 @@
 pass
-# Review · Queue 6 loopback CLI Windows case-path & error contracts, store segment & fetcher URL guards, Historian drill-down legend & Cost Planner focus/export hygiene
+# Review · Queue 6 Windows ADS/wildcard store & Historian causality guards, Green Mark/Changi/Investigation deep validator parity & self-unmounting focus/ARIA polish
+
+- `npm run check` (80 files linted with 0 warnings, strict TypeScript, 127/127 Node tests, `dist/index.html` SHA-256 `4ab9773005e8259aca5451d2f534694b3d7dde11f287da65cd62aa2c58d1e9a5`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in Node unit/contract tests (`03_review/{historian,contracts}.test.ts`):
+  - `openHistorianStore` rejects `.local/` directory segments containing Windows ADS/wildcard/illegal filename characters (`sub:ads`, `sub*wild`, `sub?q`, `sub"q`, `sub<a`, `sub>b`, `sub|p`) before filesystem creation.
+  - `isValidHistorianRead` rejects reversed observation/receipt clocks (`receivedAt < observedAt`), drifted `delayMs`, post-`evaluatedAt` `series`/`arrivals`/`latestReceivedAt` timestamps, and `current` state/value/timestamp mismatches against the latest `series` bucket.
+  - `isValidGreenMarkEvaluation` and `validateGreenMarkExport` reject wrong canonical indicator `layer`, blank metadata (`candidateScope`, `indicatorName`, `proposedSources`), truncated `metricChecks`, unknown/empty `linkedDeviceIds`, and blank `linkedPointIds` while preserving valid `renewable` (`linkedPointIds: []`).
+  - `isValidTransportEvaluation` and `validateChangiExport` reject cross-mode `scenarioId` mismatches (`rail-cancellation` on `mode: "road"`), forged `provenance` (`live-lta-datamall`), mismatched breakdown arithmetic, non-canonical leg `receivedAtUtc`, invalid export leg entries, and mismatched `passedLegCount`; `validateInvestigationReport` rejects unknown `scenario`/`focusZone`, out-of-range/fractional `minute`, non-simulated finding `provenance`, and blank finding fields.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - `#review/assets/L08-AHU`: keyboard `Enter` on `Clear search` clears the filter and restores focus cleanly to the `<input type="search">` element (never `document.body`).
+  - `#site/13987546455`: `.mrt-maphead > span` (`↑ N`) carries `aria-hidden="true"`, and keyboard `Enter` on `Remove file` after importing a synthetic GTFS ZIP unmounts the button and restores focus to `<input type="file">`.
+  - `#cost`: keyboard `Enter` on `Reload saved drafts` after a cross-tab storage conflict restores focus cleanly to the `Draft estimates` `<h2>` heading, and submitting an empty form after a simulated blob export failure clears the stale export alert instead of stacking two `[role="alert"]` banners.
+  - `#building/8/cooling/SE/L08-AHU` and `#systems/cooling/SE/L08-AHU`: all decorative legend swatches (`.b-hist-legend i`, `.b-key i`, `.service-legend i`) carry `aria-hidden="true"`.
+
+## Queue 6 loopback CLI Windows case-path & error contracts, store segment & fetcher URL guards, Historian drill-down legend & Cost Planner focus/export hygiene
 
 - `npm run check` (80 files linted with 0 warnings, strict TypeScript, 125/125 Node tests, `dist/index.html` SHA-256 `eeec79a8147c3738774aa698bbfce787fd846045f286ae3ff1e3889e7a270be9`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in Node unit/API tests (`03_review/{api,historian,contracts}.test.ts`):

@@ -680,3 +680,119 @@ test("openHistorianStore rejects trailing dots/whitespace, space-padded reserved
     );
   }
 });
+
+test("openHistorianStore rejects Windows ADS/wildcard dir chars and isValidHistorianRead enforces clock causality, delayMs, current-vs-series parity, and arrival cutoffs", async () => {
+  const { join, resolve } = await import("node:path");
+  const { isValidHistorianRead, readScenarioHistory } = await import(
+    "../02_build/output/historian.ts"
+  );
+  const { openHistorianStore } = await import("../02_build/output/historian-store.ts");
+  const localRoot = resolve(process.cwd(), ".local");
+
+  // 1. Windows invalid path chars / NTFS Alternate Data Streams must fail closed before mkdir
+  for (const badCharSeg of ["hist:ads", "bad<dir>", "bad*dir", "bad|dir", "bad?dir", 'bad"dir']) {
+    await assert.rejects(
+      () =>
+        openHistorianStore({
+          dir: join(localRoot, badCharSeg, "nested"),
+          filename: "safe.ndjson",
+          rebuild: true,
+        }),
+      /reserved|invalid|disposable|segment/i,
+      `Expected rejection for invalid-char .local subdir segment ${JSON.stringify(badCharSeg)}`,
+    );
+  }
+
+  // 2. isValidHistorianRead clock causality, delayMs, series-to-current parity, and arrival cutoff
+  const recovered = readScenarioHistory(
+    "recovery",
+    "L08-IAQ.CO2",
+    Date.parse("2026-12-13T01:03:05.000Z"),
+  );
+  assert.equal(isValidHistorianRead(recovered, "L08-IAQ.CO2"), true);
+
+  // Bucket with reversed timestamps (receivedAt < observedAt) must fail closed
+  const lastIdx = recovered.series.length - 1;
+  const lastBucket = recovered.series[lastIdx];
+  const lastObsMs = Date.parse(lastBucket.observedAt);
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      series: [
+        ...recovered.series.slice(0, lastIdx),
+        { ...lastBucket, receivedAt: lastObsMs - 1000, delayMs: -1000 },
+      ],
+    }),
+    false,
+  );
+
+  // Bucket with drifted delayMs (!== receivedAt - observedAt) must fail closed
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      series: [
+        ...recovered.series.slice(0, lastIdx),
+        { ...lastBucket, delayMs: lastBucket.delayMs + 500 },
+      ],
+    }),
+    false,
+  );
+
+  // Bucket with future latestReceivedAt > evaluatedAt must fail closed
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      series: [
+        ...recovered.series.slice(0, lastIdx),
+        { ...lastBucket, latestReceivedAt: recovered.evaluatedAt + 1000 },
+      ],
+    }),
+    false,
+  );
+
+  // Current value contradicting the latest series bucket must fail closed
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      current: { ...recovered.current, value: (recovered.current.value ?? 0) + 99 },
+    }),
+    false,
+  );
+
+  // Current observedAt contradicting the latest series bucket must fail closed
+  const prevBucket = recovered.series[0];
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      current: {
+        ...recovered.current,
+        observedAt: prevBucket.observedAt,
+        receivedAt: prevBucket.receivedAt,
+        ageMs: recovered.evaluatedAt - Date.parse(prevBucket.observedAt),
+        value: prevBucket.value,
+      },
+    }),
+    false,
+  );
+
+  // Current receivedAt past evaluatedAt must fail closed
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      current: { ...recovered.current, receivedAt: recovered.evaluatedAt + 1 },
+    }),
+    false,
+  );
+
+  // Arrival audit record received after evaluatedAt must fail closed
+  assert.equal(
+    isValidHistorianRead({
+      ...recovered,
+      arrivals: [
+        ...recovered.arrivals.slice(0, -1),
+        { ...recovered.arrivals[recovered.arrivals.length - 1], receivedAt: recovered.evaluatedAt + 1000 },
+      ],
+    }),
+    false,
+  );
+});

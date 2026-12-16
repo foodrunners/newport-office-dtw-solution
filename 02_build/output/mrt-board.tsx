@@ -31,6 +31,7 @@ function Departures({ code, way, now }: Choice & { now: number }) {
   const job = useRef<Worker | null>(null);
   const timer = useRef<number | null>(null);
   const mounted = useRef(true);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const stopJob = useCallback(() => {
     if (timer.current !== null) {
       window.clearTimeout(timer.current);
@@ -142,6 +143,7 @@ function Departures({ code, way, now }: Choice & { now: number }) {
           <Upload size={15} />
           {busy ? "Reading…" : feed ? "Replace ZIP" : "Import GTFS ZIP"}
           <input
+            ref={fileInputRef}
             type="file"
             aria-label="Import GTFS ZIP"
             accept=".zip,application/zip"
@@ -159,6 +161,7 @@ function Departures({ code, way, now }: Choice & { now: number }) {
             onClick={() => {
               setFeed(undefined);
               setError("");
+              fileInputRef.current?.focus();
             }}
           >
             Remove file
@@ -358,7 +361,7 @@ function RailScene({ code, way, children }: Choice & { children: ReactNode }) {
           <p className="kicker">Newport Plaza</p>
           <h2>Nearby MRT</h2>
         </div>
-        <span>↑ N</span>
+        <span aria-hidden="true">↑ N</span>
       </div>
       <div className="mrt-plot">
         <svg

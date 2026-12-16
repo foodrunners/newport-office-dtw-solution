@@ -115,8 +115,8 @@ export function Systems({layerId, zoneId, deviceId, cutaway}: Selection) {
             <ServicePlan route={route} active={active.id} zoneLink={zoneLink} deviceLink={deviceLink} fit={fit} />}
         </div>
         <div className="service-legend">
-          {kinds.map((kind) => <span key={kind}><i className={`key-${kind}`} style={{borderColor: lines[kind][1]}} />{lines[kind][0]}</span>)}
-          {!cutaway && !fit && <span><i className="key-context" />Other zones</span>}
+          {kinds.map((kind) => <span key={kind}><i aria-hidden="true" className={`key-${kind}`} style={{borderColor: lines[kind][1]}} />{lines[kind][0]}</span>)}
+          {!cutaway && !fit && <span><i aria-hidden="true" className="key-context" />Other zones</span>}
           {!cutaway && <button type="button" className="secondary fit-route" aria-pressed={fit} onClick={()=>setFit(!fit)}><Scan size={15}/>{fit ? 'Full floor' : 'Fit route'}</button>}
         </div>
         <div className="zone-links">

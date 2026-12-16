@@ -57,6 +57,7 @@ export function Circuit({ route, device }: { route: Trace; device: Device }) {
         {Array.from(new Set(runs.map((r) => r.kind))).map((k) => (
           <span key={k}>
             <i
+              aria-hidden="true"
               style={{
                 borderColor: lines[k][1],
                 borderStyle: k === "return" || k === "data" || k === "local" ? "dashed" : "solid",

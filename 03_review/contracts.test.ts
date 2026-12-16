@@ -1118,3 +1118,124 @@ test("fetchLocalJson enforces same-origin relative URLs and finite timeout bound
   }
   assert.equal(extraCalls, 0);
 });
+
+test("Green Mark, Changi Transport and Investigation validators enforce canonical layer/links, cross-mode/provenance/arithmetic parity, and report bounds", async () => {
+  const {
+    buildGreenMarkExport,
+    evaluateGreenMarkEvidence,
+    isValidGreenMarkEvaluation,
+    validateGreenMarkExport,
+  } = await import("../02_build/output/green-mark.ts");
+  const {
+    buildChangiExport,
+    evaluateChangiScenario,
+    isValidTransportEvaluation,
+    validateChangiExport,
+  } = await import("../02_build/output/transport.ts");
+  const { investigateScenario, validateInvestigationReport } = await import(
+    "../02_build/output/investigation.ts"
+  );
+
+  // 1. Green Mark evaluation & export canonical layer, candidateScope, linked IDs and full export parity
+  const gmIaq = evaluateGreenMarkEvidence("iaq", "unconnected");
+  const gmRenewable = evaluateGreenMarkEvidence("renewable", "unconnected");
+  assert.equal(isValidGreenMarkEvaluation(gmIaq), true);
+  assert.equal(isValidGreenMarkEvaluation(gmRenewable), true);
+
+  const gmWrongLayer = structuredClone(gmIaq);
+  (gmWrongLayer.indicator as { layer: string }).layer = "Managerial";
+  assert.equal(isValidGreenMarkEvaluation(gmWrongLayer), false);
+
+  const gmBlankScope = structuredClone(gmIaq);
+  (gmBlankScope.indicator as { candidateScope: string }).candidateScope = "   ";
+  assert.equal(isValidGreenMarkEvaluation(gmBlankScope), false);
+
+  const gmBadLinkedDev = structuredClone(gmIaq);
+  (gmBadLinkedDev.indicator as unknown as { linkedDeviceIds: string[] }).linkedDeviceIds = [
+    "UNKNOWN-DEV",
+  ];
+  assert.equal(isValidGreenMarkEvaluation(gmBadLinkedDev), false);
+
+  const gmEmptyLinkedDev = structuredClone(gmIaq);
+  (gmEmptyLinkedDev.indicator as unknown as { linkedDeviceIds: string[] }).linkedDeviceIds = [];
+  assert.equal(isValidGreenMarkEvaluation(gmEmptyLinkedDev), false);
+
+  const gmBlankLinkedPt = structuredClone(gmIaq);
+  (gmBlankLinkedPt.indicator as unknown as { linkedPointIds: string[] }).linkedPointIds = ["  "];
+  assert.equal(isValidGreenMarkEvaluation(gmBlankLinkedPt), false);
+
+  const gmExport = buildGreenMarkExport(gmIaq, "2026-12-16T03:00:00.000Z");
+  const gmRenExport = buildGreenMarkExport(gmRenewable, "2026-12-16T03:00:00.000Z");
+  assert.equal(validateGreenMarkExport(gmExport).valid, true);
+  assert.equal(validateGreenMarkExport(gmRenExport).valid, true);
+  assert.equal(validateGreenMarkExport({ ...gmExport, layer: "Managerial" }).valid, false);
+  assert.equal(
+    validateGreenMarkExport({ ...gmExport, metricChecks: gmExport.metricChecks.slice(0, 1) }).valid,
+    false,
+  );
+  assert.equal(validateGreenMarkExport({ ...gmExport, indicatorName: "  " }).valid, false);
+  assert.equal(validateGreenMarkExport({ ...gmExport, proposedSources: [] }).valid, false);
+  assert.equal(validateGreenMarkExport({ ...gmExport, linkedDeviceIds: ["FAKE-DEV"] }).valid, false);
+  assert.equal(validateGreenMarkExport({ ...gmExport, linkedPointIds: [" "] }).valid, false);
+
+  // 2. Changi Transport evaluation & export cross-mode, provenance, breakdown arithmetic and leg checks
+  const trvValid = evaluateChangiScenario("rail", "fictional-rehearsal-complete", "T3");
+  assert.equal(isValidTransportEvaluation(trvValid), true);
+
+  const trvCrossMode = evaluateChangiScenario("rail", "rail-cancellation", "T3");
+  assert.equal(isValidTransportEvaluation({ ...trvCrossMode, mode: "road" }), false);
+  assert.equal(
+    isValidTransportEvaluation({ ...trvValid, provenance: "live-lta-datamall" }),
+    false,
+  );
+  assert.equal(isValidTransportEvaluation({ ...trvValid, scenarioLabel: "   " }), false);
+  assert.equal(
+    isValidTransportEvaluation({
+      ...trvValid,
+      rehearsalMinutes: (trvValid.rehearsalMinutes ?? 0) + 15,
+    }),
+    false,
+  );
+  const trvBadReceived = structuredClone(trvValid);
+  (trvBadReceived.legs[0] as { receivedAtUtc: string }).receivedAtUtc = "yesterday";
+  assert.equal(isValidTransportEvaluation(trvBadReceived), false);
+
+  const trvExport = buildChangiExport(trvValid, "2026-12-16T03:00:00.000Z");
+  assert.equal(validateChangiExport(trvExport).valid, true);
+  const trvCancelExport = buildChangiExport(trvCrossMode, "2026-12-16T03:00:00.000Z");
+  assert.equal(validateChangiExport({ ...trvCancelExport, mode: "road" }).valid, false);
+  assert.equal(validateChangiExport({ ...trvExport, suppressionReasons: ["  "] }).valid, false);
+  assert.equal(
+    validateChangiExport({
+      ...trvExport,
+      rehearsalMinutes: (trvExport.rehearsalMinutes ?? 0) + 10,
+    }).valid,
+    false,
+  );
+  const trvBadExportLeg = structuredClone(trvExport);
+  (trvBadExportLeg.legs[0] as { durationMinutes: number }).durationMinutes = -3;
+  assert.equal(validateChangiExport(trvBadExportLeg).valid, false);
+  assert.equal(validateChangiExport({ ...trvExport, passedLegCount: 1 }).valid, false);
+
+  // 3. Investigation report scenario, zone, minute and finding field validation
+  const invReport = investigateScenario("fan", 660, "SE");
+  assert.equal(validateInvestigationReport(invReport).valid, true);
+  assert.equal(
+    validateInvestigationReport({ ...invReport, scenario: "unknown" as typeof invReport.scenario })
+      .valid,
+    false,
+  );
+  assert.equal(
+    validateInvestigationReport({ ...invReport, focusZone: "XX" as typeof invReport.focusZone })
+      .valid,
+    false,
+  );
+  assert.equal(validateInvestigationReport({ ...invReport, minute: -10 }).valid, false);
+  assert.equal(validateInvestigationReport({ ...invReport, minute: 9999 }).valid, false);
+  const invBadFinding = structuredClone(invReport);
+  (invBadFinding.findings[0] as { provenance: string }).provenance = "live-bms";
+  assert.equal(validateInvestigationReport(invBadFinding).valid, false);
+  const invBlankTitle = structuredClone(invReport);
+  (invBlankTitle.findings[0] as { title: string }).title = "  ";
+  assert.equal(validateInvestigationReport(invBlankTitle).valid, false);
+});

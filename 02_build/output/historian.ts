@@ -915,6 +915,9 @@ export function isValidHistorianRead(
     if (
       observedMs === undefined ||
       current.receivedAt === null ||
+      observedMs > payload.evaluatedAt ||
+      (current.receivedAt as number) < observedMs ||
+      (current.receivedAt as number) > payload.evaluatedAt ||
       current.ageMs !== payload.evaluatedAt - observedMs
     ) {
       return false;
@@ -985,7 +988,7 @@ export function isValidHistorianRead(
   }
   if (summary.totalBuckets !== payload.series.length) return false;
   if (summary.quarantined !== payload.quarantined.length) return false;
-  if (observedMs === null && payload.series.length > 0) return false;
+  if ((observedMs === null) !== (payload.series.length === 0)) return false;
 
   const counts = { accepted: 0, missing: 0, conflict: 0, invalid: 0, late: 0 };
   let prevObservedMs = Number.NEGATIVE_INFINITY;
@@ -996,9 +999,13 @@ export function isValidHistorianRead(
     if (
       bucketObservedMs === undefined ||
       bucketObservedMs <= prevObservedMs ||
+      bucketObservedMs > payload.evaluatedAt ||
       !isCanonicalUtcMs(bucket.receivedAt) ||
+      bucket.receivedAt < bucketObservedMs ||
+      bucket.receivedAt > payload.evaluatedAt ||
       !isCanonicalUtcMs(bucket.latestReceivedAt) ||
       bucket.latestReceivedAt < bucket.receivedAt ||
+      bucket.latestReceivedAt > payload.evaluatedAt ||
       typeof bucket.state !== "string" ||
       !VALID_BUCKET_STATES.has(bucket.state) ||
       bucket.unit !== current.unit ||
@@ -1011,6 +1018,7 @@ export function isValidHistorianRead(
       bucket.arrivalCount < 1 ||
       typeof bucket.delayMs !== "number" ||
       !Number.isFinite(bucket.delayMs) ||
+      bucket.delayMs !== bucket.receivedAt - bucketObservedMs ||
       (bucket.reason !== null && typeof bucket.reason !== "string")
     ) {
       return false;
@@ -1027,6 +1035,23 @@ export function isValidHistorianRead(
     }
     if (bucket.late) counts.late += 1;
   }
+  if (payload.series.length > 0) {
+    const lastBucket = payload.series[payload.series.length - 1] as Record<string, unknown>;
+    if (
+      current.observedAt !== lastBucket.observedAt ||
+      current.receivedAt !== lastBucket.receivedAt
+    ) {
+      return false;
+    }
+    if (current.state === "stale") {
+      if (lastBucket.state !== "accepted") return false;
+    } else if (
+      current.state !== lastBucket.state ||
+      (current.state === "accepted" && current.value !== lastBucket.value)
+    ) {
+      return false;
+    }
+  }
   if (
     summary.accepted !== counts.accepted ||
     summary.missing !== counts.missing ||
@@ -1040,6 +1065,7 @@ export function isValidHistorianRead(
     if (
       !isPlainRecord(arrival) ||
       !isCanonicalUtcMs(arrival.receivedAt) ||
+      arrival.receivedAt > payload.evaluatedAt ||
       typeof arrival.outcome !== "string" ||
       !VALID_ARRIVAL_OUTCOMES.has(arrival.outcome) ||
       (arrival.observedAt !== null &&

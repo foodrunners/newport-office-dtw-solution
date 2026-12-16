@@ -1271,6 +1271,20 @@ export function validateInvestigationReport(report: InvestigationReport): {
   if (report.acknowledgementEnabled !== false) {
     errors.push("Investigation report must keep acknowledgementEnabled=false");
   }
+  if (!Object.hasOwn(cases, report.scenario)) {
+    errors.push(`Unknown investigation scenario "${String(report.scenario)}"`);
+  }
+  if (!rooms.some((r) => r.id === report.focusZone)) {
+    errors.push(`Unknown investigation focusZone "${String(report.focusZone)}"`);
+  }
+  if (
+    typeof report.minute !== "number" ||
+    !Number.isInteger(report.minute) ||
+    report.minute < start ||
+    report.minute > end
+  ) {
+    errors.push(`Out-of-range investigation minute "${String(report.minute)}"`);
+  }
   if (parseCanonicalUtc(report.utc) === undefined) {
     errors.push(`Non-canonical investigation UTC timestamp "${String(report.utc)}"`);
   }
@@ -1278,6 +1292,19 @@ export function validateInvestigationReport(report: InvestigationReport): {
     errors.push("Investigation report must include at least one finding");
   } else {
     for (const finding of report.findings) {
+      if (finding.provenance !== "simulated-study") {
+        errors.push(`Finding "${finding.id}" must keep provenance="simulated-study"`);
+      }
+      if (
+        typeof finding.title !== "string" ||
+        finding.title.trim().length === 0 ||
+        typeof finding.summary !== "string" ||
+        finding.summary.trim().length === 0 ||
+        typeof finding.badgeText !== "string" ||
+        finding.badgeText.trim().length === 0
+      ) {
+        errors.push(`Finding "${finding.id}" must carry non-empty title, summary and badgeText`);
+      }
       if (finding.liveAlarmState !== false) {
         errors.push(`Finding "${finding.id}" must keep liveAlarmState=false`);
       }

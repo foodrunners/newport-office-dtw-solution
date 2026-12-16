@@ -775,17 +775,23 @@ export function isValidGreenMarkEvaluation(
     typeof ind !== "object" ||
     Array.isArray(ind) ||
     !canonicalIndicator ||
-    (ind.layer !== "Operational" && ind.layer !== "Managerial") ||
+    ind.layer !== canonicalIndicator.layer ||
     !isNonEmptyString(ind.name) ||
     !isNonEmptyString(ind.proposedOwner) ||
     !isNonEmptyString(ind.boundary) ||
     !isNonEmptyString(ind.withholdRule) ||
+    !isNonEmptyString(ind.candidateScope) ||
     !Array.isArray(ind.proposedSources) ||
     ind.proposedSources.length === 0 ||
     !ind.proposedSources.every(isNonEmptyString) ||
     !Array.isArray(ind.requiredMetrics) ||
     ind.requiredMetrics.length !== canonicalIndicator.requiredMetrics.length ||
-    !ind.requiredMetrics.every(isValidRequiredMetricSpec)
+    !ind.requiredMetrics.every(isValidRequiredMetricSpec) ||
+    !Array.isArray(ind.linkedDeviceIds) ||
+    ind.linkedDeviceIds.length === 0 ||
+    !ind.linkedDeviceIds.every((id) => typeof id === "string" && VALID_DEVICE_IDS.has(id)) ||
+    !Array.isArray(ind.linkedPointIds) ||
+    !ind.linkedPointIds.every(isNonEmptyString)
   ) {
     return false;
   }
@@ -860,8 +866,51 @@ export function validateGreenMarkExport(pack: GreenMarkReadinessExport): {
   if (pack.certificationClaim !== false) {
     errors.push("Study export must keep certificationClaim=false");
   }
-  if (!indicatorById.has(pack.indicatorId)) {
+  const canonicalIndicator = indicatorById.get(pack.indicatorId);
+  if (!canonicalIndicator) {
     errors.push(`Unknown Green Mark indicator "${String(pack.indicatorId)}"`);
+  } else if (pack.layer !== canonicalIndicator.layer) {
+    errors.push(`Indicator layer "${String(pack.layer)}" does not match canonical "${canonicalIndicator.layer}"`);
+  }
+  if (!isNonEmptyString(pack.indicatorName)) {
+    errors.push("Study export must carry a non-empty indicatorName");
+  }
+  if (!isNonEmptyString(pack.badgeText)) {
+    errors.push("Study export must carry a non-empty badgeText");
+  }
+  if (!isNonEmptyString(pack.proposedOwner)) {
+    errors.push("Study export must carry a non-empty proposedOwner");
+  }
+  if (!isNonEmptyString(pack.boundary)) {
+    errors.push("Study export must carry a non-empty boundary");
+  }
+  if (!isNonEmptyString(pack.withholdRule)) {
+    errors.push("Study export must carry a non-empty withholdRule");
+  }
+  if (
+    !Array.isArray(pack.proposedSources) ||
+    pack.proposedSources.length === 0 ||
+    !pack.proposedSources.every(isNonEmptyString)
+  ) {
+    errors.push("Study export must list non-empty proposedSources");
+  }
+  if (
+    !Array.isArray(pack.requiredMetrics) ||
+    pack.requiredMetrics.length === 0 ||
+    (canonicalIndicator && pack.requiredMetrics.length !== canonicalIndicator.requiredMetrics.length) ||
+    !pack.requiredMetrics.every(isValidRequiredMetricSpec)
+  ) {
+    errors.push("Study export must list valid requiredMetrics matching the indicator");
+  }
+  if (
+    !Array.isArray(pack.linkedDeviceIds) ||
+    pack.linkedDeviceIds.length === 0 ||
+    !pack.linkedDeviceIds.every((id) => typeof id === "string" && VALID_DEVICE_IDS.has(id))
+  ) {
+    errors.push("Study export must list valid canonical linkedDeviceIds");
+  }
+  if (!Array.isArray(pack.linkedPointIds) || !pack.linkedPointIds.every(isNonEmptyString)) {
+    errors.push("Study export linkedPointIds must be an array of non-empty strings");
   }
   if (!probeById.has(pack.probeId)) {
     errors.push(`Unknown Green Mark probe "${String(pack.probeId)}"`);
@@ -878,6 +927,7 @@ export function validateGreenMarkExport(pack: GreenMarkReadinessExport): {
   if (
     !Array.isArray(pack.metricChecks) ||
     pack.metricChecks.length === 0 ||
+    (canonicalIndicator && pack.metricChecks.length !== canonicalIndicator.requiredMetrics.length) ||
     !pack.metricChecks.every(isValidMetricCheckItem)
   ) {
     errors.push("Study export must list valid required metric checks");
