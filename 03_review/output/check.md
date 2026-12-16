@@ -1,5 +1,17 @@
 pass
-# Review · Queue 6 fatal UTF-8 store & canonical BIM/GIS parity, null-safe deep export validators, Playback/Register/Air-Guide polish & portable Newport.html handoff gate
+# Review · Queue 6 null-safe geometry validator, fatal UTF-8 CLI HTML loader, Cost control-char UX, API crosswalk wiring & same-scenario playback pause
+
+- `npm run check` (80 files linted with 0 warnings, strict TypeScript, 133/133 Node tests, `dist/index.html` SHA-256 `9429f799354367c77522446b5b52f22cc9ed24b6ca5ca9f7a333878e10aa16aa`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in Node unit/API tests (`03_review/{bim_gis,api,cost}.test.ts`):
+  - `validateRegisterGeometry` fails closed safely without throwing `TypeError` on `null`/undefined/primitive/array registers, explicit `null`/string/non-2D `options.origin`, non-array `features`, and `null` features or properties.
+  - `readStudyHtml`, `start()`, and `runCli` fail closed on non-string HTML, invalid UTF-8 byte sequences (`0xff 0xfe`), UTF-8 BOM (`0xEF 0xBB 0xBF` / `\uFEFF`), and oversized HTML exceeding the byte limit while serving clean UTF-8 HTML normally.
+  - `isValidDraftDescription` accepts single-line descriptions up to 96 characters and rejects blank, >96-character, tab, newline, NUL, and DEL control-character inputs.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - `#systems/cooling/SE/L08-AHU`: interactive `<svg class="service-plan">` keeps descendant zone links accessible by role (`Show Bernam west`), and `#systems/cooling/SE/L08-AHU/3d` preserves paused 3D airflow arrow phase across same-route equipment switches (`L08-AHU` → `VAV-SE` → `L08-AHU`).
+  - `#cost`: submitting `"Filter\tchange"` with a valid SGD amount marks Description `aria-invalid="true"`, renders the honest control-character validation alert (never misreporting browser storage failure), and leaves existing `localStorage` drafts untouched.
+  - `#building/8/cooling/SE`: clicking same-scenario Investigation preset `"Inactive (06:30)"` (`[data-inv-preset="inactivity"]`) while `Reference office day` simulation playback is running pauses playback immediately and keeps the scrubber pinned at `390` (`06:30`).
+
+## Queue 6 fatal UTF-8 store & canonical BIM/GIS parity, null-safe deep export validators, Playback/Register/Air-Guide polish & portable Newport.html handoff gate
 
 - `npm run check` (80 files linted with 0 warnings, strict TypeScript, 130/130 Node tests, `dist/index.html` SHA-256 `1417f9a3962c8f80f30abe9c3cab37f18a7c639d3157d6ea46595fb585461207`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in Node unit/contract tests (`03_review/{historian,contracts}.test.ts`):

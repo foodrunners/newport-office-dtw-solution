@@ -23,6 +23,10 @@ function hasControlChar(s: string): boolean {
   return false;
 }
 
+export function isValidDraftDescription(s: unknown): s is string {
+  return typeof s === "string" && s.trim().length > 0 && s.length <= 96 && !hasControlChar(s);
+}
+
 export function validated(value: unknown): Line[] {
   const ids = new Set<string>();
   if (!Array.isArray(value) || value.length > 10000) throw Error("Invalid plan size");
@@ -37,10 +41,7 @@ export function validated(value: unknown): Line[] {
       r.id.length > 64 ||
       hasControlChar(r.id) ||
       ids.has(r.id) ||
-      typeof r.description !== "string" ||
-      !r.description.trim() ||
-      r.description.length > 96 ||
-      hasControlChar(r.description) ||
+      !isValidDraftDescription(r.description) ||
       !Number.isInteger(r.year) ||
       r.year < 2000 ||
       r.year > 2100 ||

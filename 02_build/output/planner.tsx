@@ -5,6 +5,7 @@ import {
   assetLevelFor,
   buildCostExport,
   clampPlanYear,
+  isValidDraftDescription,
   type Line,
   parseAmount,
   totals,
@@ -109,10 +110,13 @@ export function Planner({ asset }: { asset?: string }) {
     const form = e.currentTarget;
     const input = new FormData(form);
     const description = String(input.get("description")).trim();
+    const validDescription = isValidDraftDescription(description);
     const cents = parseAmount(String(input.get("value")));
-    if (!description || !cents) {
-      setInvalid({ description: !description, value: !cents });
-      setError("Enter a description and a positive amount with up to 9 digits and 2 decimal places.");
+    if (!validDescription || !cents) {
+      setInvalid({ description: !validDescription, value: !cents });
+      setError(
+        "Enter a single-line description (up to 96 characters, no control characters) and a positive amount with up to 9 digits and 2 decimal places.",
+      );
       return;
     }
     const kind = input.get("kind") === "OPEX" ? "OPEX" : "CAPEX";

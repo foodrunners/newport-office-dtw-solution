@@ -45,3 +45,12 @@ test("validated rejects whitespace-only ids and unexpected extra properties from
   assert.throws(() => validated([{ ...item, id: "   " }]));
   assert.throws(() => validated([{ ...item, approved: true }]));
 });
+
+test("isValidDraftDescription accepts normal single-line labels and rejects blank, oversized, or control-char text", async () => {
+  const { isValidDraftDescription } = await import("../02_build/output/cost.ts");
+  assert.equal(isValidDraftDescription("Check AHU filter differential"), true);
+  assert.equal(isValidDraftDescription("a".repeat(96)), true);
+  for (const bad of ["", "   ", "a".repeat(97), "Filter\tchange", "Line1\nLine2", "Nul\x00byte", "Del\x7fbyte"]) {
+    assert.equal(isValidDraftDescription(bad), false, `Expected ${JSON.stringify(bad)} to be rejected`);
+  }
+});

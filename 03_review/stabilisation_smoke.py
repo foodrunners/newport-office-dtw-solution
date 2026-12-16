@@ -1369,6 +1369,57 @@ with sync_playwright() as p:
         f"Expected .air-guide button :focus-visible to use 3px rgb(244, 176, 104) (--focus-dark), got {air_focus}"
     )
 
+    # Session 19 Slice 2 — Interactive ServicePlan SVG keeps descendant zone links accessible,
+    # and Cost Planner rejects pasted control chars (tabs) as Description field error (not browser storage error)
+    expect(qpage.locator("svg.service-plan").get_by_role("link", name="Show Bernam west")).to_have_count(1)
+    qpage.goto(uri + "#cost", wait_until="load")
+    before_cost_storage = qpage.evaluate("localStorage.getItem('newport.draft.v1')")
+    desc_input = qpage.get_by_label("Description")
+    desc_input.fill("Filter\tchange")
+    qpage.get_by_label("Amount (SGD)").fill("120")
+    qpage.get_by_role("button", name="Save cost").click()
+    expect(desc_input).to_have_attribute("aria-invalid", "true")
+    cost_alert = qpage.locator('.paper [role="alert"]').inner_text()
+    assert "control characters" in cost_alert.lower() and "browser storage" not in cost_alert.lower(), (
+        f"Expected honest control-char Description validation alert, got: {cost_alert!r}"
+    )
+    assert qpage.evaluate("localStorage.getItem('newport.draft.v1')") == before_cost_storage
+
+    # Session 19 Slice 3 — Same-scenario Investigation preset pauses ZoneTrends playback at 06:30,
+    # and switching equipment on the same 3D cooling route preserves paused airflow arrow phase
+    qpage.goto(uri + "#building/8/cooling/SE", wait_until="load")
+    sim_play = qpage.get_by_role("button", name="Play simulation", exact=True)
+    sim_pause = qpage.get_by_role("button", name="Pause simulation", exact=True)
+    sim_scrub = qpage.get_by_label("Simulation time", exact=True)
+    sim_play.click()
+    expect(sim_pause).to_be_visible()
+    qpage.wait_for_function("Number(document.querySelector('.b-scrub input')?.value ?? 0) > 660")
+    qpage.locator('[data-inv-preset="inactivity"]').click()
+    expect(sim_play).to_be_visible()
+    expect(sim_scrub).to_have_value("390")
+    qpage.wait_for_timeout(500)
+    expect(sim_scrub).to_have_value("390")
+
+    qpage.goto(uri + "#systems/cooling/SE/L08-AHU/3d", wait_until="load")
+    canvas3d = qpage.locator("canvas")
+    expect(canvas3d).to_be_visible()
+    qpage.wait_for_timeout(150)
+    canvas_phase0 = canvas3d.screenshot()
+    qpage.get_by_role("button", name="Play airflow", exact=True).click()
+    qpage.wait_for_timeout(360)
+    qpage.get_by_role("button", name="Pause airflow", exact=True).click()
+    qpage.wait_for_timeout(150)
+    canvas_paused = canvas3d.screenshot()
+    assert canvas_paused != canvas_phase0, "Expected 3D airflow cones to advance while playing"
+    qpage.locator('.service-tree [data-device="VAV-SE"]').click()
+    qpage.wait_for_timeout(120)
+    qpage.locator('.service-tree [data-device="L08-AHU"]').click()
+    qpage.wait_for_timeout(150)
+    canvas_after_switch = canvas3d.screenshot()
+    assert canvas_after_switch == canvas_paused, (
+        "Expected paused 3D airflow arrow phase to persist across same-route equipment switch"
+    )
+
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()
 

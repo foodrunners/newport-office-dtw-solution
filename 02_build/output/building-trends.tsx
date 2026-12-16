@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { ArrowUpRight, Pause, Play } from "lucide-react";
 import { ZoneLinks } from "./building-services";
 import {
@@ -127,22 +127,34 @@ export function ZoneTrends({
   const { scenario, minute } = study;
   const room = rooms.find((r) => r.id === zone.id) ?? rooms[3];
   const [playing, play] = useState(false);
+  const expectedTickRef = useRef<number | null>(null);
   const day = useMemo(() => simulate(scenario), [scenario]);
   const index = frameIndexForMinute(minute, day.length);
   useEffect(() => {
     void scenario;
+    expectedTickRef.current = null;
     play(false);
   }, [scenario]);
   useEffect(() => {
-    if (!playing) return;
-    if (minute >= end) {
+    if (!playing) {
+      expectedTickRef.current = null;
+      return;
+    }
+    if (expectedTickRef.current !== null && minute !== expectedTickRef.current) {
+      expectedTickRef.current = null;
       play(false);
       return;
     }
-    const timer = window.setTimeout(
-      () => setStudy((prev) => ({ ...prev, minute: Math.min(prev.minute + step, end) })),
-      350,
-    );
+    if (minute >= end) {
+      expectedTickRef.current = null;
+      play(false);
+      return;
+    }
+    const nextMinute = Math.min(minute + step, end);
+    const timer = window.setTimeout(() => {
+      expectedTickRef.current = nextMinute;
+      setStudy((prev) => ({ ...prev, minute: Math.min(prev.minute + step, end) }));
+    }, 350);
     return () => window.clearTimeout(timer);
   }, [playing, minute, setStudy]);
   return (
@@ -175,8 +187,15 @@ export function ZoneTrends({
           aria-label={playing ? "Pause simulation" : "Play simulation"}
           aria-pressed={playing}
           onClick={() => {
-            if (minute >= end) setStudy({ scenario, minute: start });
-            play(!playing);
+            if (playing) {
+              expectedTickRef.current = null;
+              play(false);
+            } else {
+              const startMinute = minute >= end ? start : minute;
+              expectedTickRef.current = startMinute;
+              if (minute >= end) setStudy({ scenario, minute: start });
+              play(true);
+            }
           }}
         >
           {playing ? <Pause size={15} /> : <Play size={15} />}

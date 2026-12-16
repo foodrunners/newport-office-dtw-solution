@@ -43,6 +43,37 @@ const DOC_CSP =
   "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
 const PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 const MAX_REQUEST_URL_LENGTH = 2048;
+const MAX_STUDY_HTML_BYTES = 16 * 1024 * 1024;
+const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
+
+export async function readStudyHtml(
+  htmlPath: string | URL,
+  maxBytes = MAX_STUDY_HTML_BYTES,
+): Promise<string> {
+  if (!Number.isInteger(maxBytes) || maxBytes < 1) {
+    throw new Error("Study HTML byte limit must be a positive integer.");
+  }
+  const raw = await readFile(htmlPath);
+  if (raw.byteLength === 0) {
+    throw new Error("Study HTML file is empty.");
+  }
+  if (raw.byteLength > maxBytes) {
+    throw new Error(`Study HTML size (${raw.byteLength} bytes) exceeds allowed limit (${maxBytes}).`);
+  }
+  if (raw.byteLength >= 3 && raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf) {
+    throw new Error("Study HTML must not start with a UTF-8 BOM.");
+  }
+  let html: string;
+  try {
+    html = UTF8_DECODER.decode(raw);
+  } catch {
+    throw new Error("Study HTML must be valid UTF-8.");
+  }
+  if (!html.includes("<head>")) {
+    throw new Error("Study HTML must include a <head> element for local loopback metadata.");
+  }
+  return html;
+}
 
 function validateRawRequestTarget(
   rawUrl: string,
@@ -113,6 +144,12 @@ function validateQueryParams(
 
 // A fixed, public-study snapshot, not a general static file server or control gateway.
 export async function start(html: string, storeOptions?: OpenStoreOptions) {
+  if (typeof html !== "string") {
+    throw new Error("Study HTML must be a string.");
+  }
+  if (html.startsWith("\uFEFF")) {
+    throw new Error("Study HTML must not start with a UTF-8 BOM.");
+  }
   if (!html.includes("<head>")) {
     throw new Error("Study HTML must include a <head> element for local loopback metadata.");
   }
@@ -428,7 +465,7 @@ export async function runCli(
   } = options;
   let stop: (() => void) | undefined;
   try {
-    const html = await readFile(htmlPath, "utf8");
+    const html = await readStudyHtml(htmlPath);
     const { server, url } = await start(html, storeOptions);
     let stopped = false;
     const close = () => {

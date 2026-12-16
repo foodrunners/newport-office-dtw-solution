@@ -1007,3 +1007,60 @@ test("isCliEntrypoint normalizes Windows path casing and runCli handles startup,
   started.stop();
   started.stop();
 });
+
+test("readStudyHtml, start, and runCli fail closed on invalid UTF-8 bytes, UTF-8 BOM, oversized HTML, and non-string input", async (t) => {
+  const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { readStudyHtml, runCli } = await import("../02_build/output/local.ts");
+
+  const dir = await mkdtemp(resolve(process.cwd(), ".local", "cli-utf8-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  // 1. Non-string or BOM-prefixed HTML passed directly to start() fails closed
+  await assert.rejects(() => start(null as unknown as string), /Study HTML/);
+  await assert.rejects(() => start("\uFEFF<!doctype html><head></head><body>ok</body>"), /BOM/i);
+
+  // 2. Corrupt invalid UTF-8 bytes in dist/index.html fail closed in readStudyHtml and runCli
+  const invalidUtf8Path = resolve(dir, "invalid-utf8.html");
+  await writeFile(
+    invalidUtf8Path,
+    Buffer.concat([
+      Buffer.from("<!doctype html><head></head><body>", "utf8"),
+      Buffer.from([0xff, 0xfe]),
+      Buffer.from("</body>", "utf8"),
+    ]),
+  );
+  await assert.rejects(() => readStudyHtml(invalidUtf8Path), /UTF-8/i);
+  const invalidErr: string[] = [];
+  assert.equal(
+    await runCli({
+      htmlPath: invalidUtf8Path,
+      storeOptions: { dir, filename: "utf8.ndjson" },
+      stdout: () => undefined,
+      stderr: (msg) => invalidErr.push(msg),
+      registerSignals: false,
+    }),
+    null,
+  );
+  assert.equal(invalidErr.length, 1);
+  assert.match(invalidErr[0], /Run npm run check before npm start/);
+
+  // 3. UTF-8 BOM-prefixed HTML file fails closed
+  const bomPath = resolve(dir, "bom.html");
+  await writeFile(
+    bomPath,
+    Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("<!doctype html><head></head><body>ok</body>", "utf8")]),
+  );
+  await assert.rejects(() => readStudyHtml(bomPath), /BOM/i);
+
+  // 4. Oversized HTML exceeds safety cap and fails closed
+  const bigPath = resolve(dir, "oversized.html");
+  await writeFile(bigPath, "<!doctype html><head></head><body>ok</body>", "utf8");
+  await assert.rejects(() => readStudyHtml(bigPath, 16), /size|large/i);
+
+  // 5. Valid clean UTF-8 HTML succeeds
+  const validText = await readStudyHtml(bigPath);
+  assert.match(validText, /<head>/);
+});

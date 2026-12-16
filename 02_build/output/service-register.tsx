@@ -80,12 +80,10 @@ export function Register({ selected, zone, layer }: Selection) {
   const primaryRoute =
     p?.routes.find((r) => r.zone === zone && r.layer === layer) ?? p?.routes[0] ?? null;
   const historianPoint = p?.points.find((pt) => mappingByPoint.has(pt.id)) ?? null;
-  const ifc = current
-    ? resolveIfcCrosswalk(
-        current.id,
-        conflictProbe ? syntheticConflictEntries : defaultIfcCrosswalk,
-      )
-    : null;
+  const crosswalkEntries = conflictProbe
+    ? syntheticConflictEntries
+    : (summary?.ifcCrosswalk.entries ?? defaultIfcCrosswalk);
+  const ifc = current ? resolveIfcCrosswalk(current.id, crosswalkEntries) : null;
 
   return (
     <>

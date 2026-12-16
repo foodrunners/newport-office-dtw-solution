@@ -8,6 +8,7 @@ import {
 
 export type GeometryIssueCode =
   | "invalid-origin"
+  | "invalid-register"
   | "axis-mismatch"
   | "outside-floor-plate"
   | "unmapped-has-geometry"
@@ -47,9 +48,12 @@ function pointInRing(x: number, z: number, ring: readonly number[][]): boolean {
   return inside;
 }
 
-function isValidSingaporeOrigin(origin: readonly [number, number]): boolean {
+function isValidSingaporeOrigin(origin: unknown): origin is readonly [number, number] {
+  if (!Array.isArray(origin) || origin.length !== 2) return false;
   const [lon, lat] = origin;
   return (
+    typeof lon === "number" &&
+    typeof lat === "number" &&
     Number.isFinite(lon) &&
     Number.isFinite(lat) &&
     lon >= 103.6 &&
@@ -61,25 +65,90 @@ function isValidSingaporeOrigin(origin: readonly [number, number]): boolean {
   );
 }
 
+function isFinitePair(value: unknown): value is readonly [number, number] {
+  return (
+    Array.isArray(value) &&
+    value.length === 2 &&
+    typeof value[0] === "number" &&
+    typeof value[1] === "number" &&
+    Number.isFinite(value[0]) &&
+    Number.isFinite(value[1])
+  );
+}
+
 export function validateRegisterGeometry(
   reg: RegisterCollection,
   options?: { origin?: readonly [number, number] },
 ): GeometryValidationReport {
-  const origin = options?.origin ?? reg.origin ?? ORIGIN_LON_LAT;
   const issues: GeometryIssue[] = [];
   const unmappedIds: string[] = [];
   const seenIds = new Set<string>();
   let mappedCount = 0;
 
-  if (!isValidSingaporeOrigin(origin)) {
+  if (!reg || typeof reg !== "object" || Array.isArray(reg)) {
+    return {
+      passed: false,
+      origin: ORIGIN_LON_LAT,
+      axes: "+east/+lon, +south/-lat",
+      floor: "L08",
+      mappedCount: 0,
+      unmappedCount: 0,
+      unmappedIds: [],
+      issues: [
+        {
+          code: "invalid-register",
+          deviceId: null,
+          detail: "Service register payload must be a plain object",
+        },
+      ],
+    };
+  }
+
+  const rawOrigin: unknown =
+    options && Object.hasOwn(options, "origin")
+      ? options.origin
+      : reg.origin !== undefined
+        ? reg.origin
+        : ORIGIN_LON_LAT;
+  const reportOrigin: readonly [number, number] = isFinitePair(rawOrigin)
+    ? rawOrigin
+    : ORIGIN_LON_LAT;
+
+  if (!isValidSingaporeOrigin(rawOrigin)) {
     issues.push({
       code: "invalid-origin",
       deviceId: null,
-      detail: `Origin [${origin[0]}, ${origin[1]}] does not match verified Newport Plaza Singapore origin`,
+      detail: `Origin ${Array.isArray(rawOrigin) ? `[${String(rawOrigin[0])}, ${String(rawOrigin[1])}]` : String(rawOrigin)} does not match verified Newport Plaza Singapore origin`,
     });
   }
 
+  if (!Array.isArray(reg.features)) {
+    issues.push({
+      code: "invalid-register",
+      deviceId: null,
+      detail: "Service register features must be an array",
+    });
+    return {
+      passed: false,
+      origin: reportOrigin,
+      axes: "+east/+lon, +south/-lat",
+      floor: "L08",
+      mappedCount: 0,
+      unmappedCount: 0,
+      unmappedIds: [],
+      issues,
+    };
+  }
+
   for (const feature of reg.features) {
+    if (!feature || typeof feature !== "object" || Array.isArray(feature)) {
+      issues.push({
+        code: "invalid-register",
+        deviceId: null,
+        detail: "Register contains a null or non-object feature entry",
+      });
+      continue;
+    }
     const { id, geometry, properties: p } = feature;
     if (typeof id !== "string" || id.trim().length === 0 || seenIds.has(id)) {
       issues.push({
@@ -90,6 +159,15 @@ export function validateRegisterGeometry(
       continue;
     }
     seenIds.add(id);
+
+    if (!p || typeof p !== "object" || Array.isArray(p)) {
+      issues.push({
+        code: "invalid-register",
+        deviceId: id,
+        detail: `Feature "${id}" is missing a valid properties object`,
+      });
+      continue;
+    }
 
     if (!VALID_FLOORS.has(p.level)) {
       issues.push({
@@ -115,6 +193,7 @@ export function validateRegisterGeometry(
 
     if (
       !geometry ||
+      typeof geometry !== "object" ||
       !Array.isArray(loc) ||
       loc.length !== 2 ||
       geometry.type !== "Point" ||
@@ -131,7 +210,7 @@ export function validateRegisterGeometry(
 
     const [east, south] = loc;
     const [lon, lat] = geometry.coordinates;
-    if (![east, south, lon, lat].every(Number.isFinite)) {
+    if (![east, south, lon, lat].every((n) => typeof n === "number" && Number.isFinite(n))) {
       issues.push({
         code: "mapped-missing-geometry",
         deviceId: id,
@@ -141,8 +220,8 @@ export function validateRegisterGeometry(
     }
 
     // Verify exact axis sign & scale: +east increases longitude, +south decreases latitude.
-    const roundTripEast = (lon - origin[0]) * METRES_PER_DEG_LON;
-    const roundTripSouth = (origin[1] - lat) * METRES_PER_DEG_LAT;
+    const roundTripEast = (lon - reportOrigin[0]) * METRES_PER_DEG_LON;
+    const roundTripSouth = (reportOrigin[1] - lat) * METRES_PER_DEG_LAT;
     if (Math.abs(roundTripEast - east) > 0.01 || Math.abs(roundTripSouth - south) > 0.01) {
       issues.push({
         code: "axis-mismatch",
@@ -164,7 +243,7 @@ export function validateRegisterGeometry(
 
   return {
     passed: issues.length === 0,
-    origin,
+    origin: reportOrigin,
     axes: "+east/+lon, +south/-lat",
     floor: "L08",
     mappedCount,

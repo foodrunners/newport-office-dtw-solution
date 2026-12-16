@@ -227,3 +227,38 @@ test("geometry validator and IFC crosswalk reject duplicate IDs, non-2D location
   (blankPropSummary.ifcCrosswalk.entries[0] as { ifcClass: string }).ifcClass = "   ";
   assert.equal(isValidBimGisSummary(blankPropSummary), false);
 });
+
+test("validateRegisterGeometry fails closed safely on null/non-object register, non-2D origin, and malformed features", async () => {
+  const { validateRegisterGeometry } = await import("../02_build/output/geometry-validation.ts");
+
+  for (const bad of [null, undefined, "bad", 42, []]) {
+    const report = validateRegisterGeometry(bad as unknown as typeof register);
+    assert.equal(report.passed, false);
+    assert.ok(report.issues.length > 0);
+  }
+
+  // Malformed origin (non-array, wrong length, or null) must fail closed without throwing TypeError
+  for (const badOrigin of [null, "bad", [103.8437516], [103.8437516, 1.273177, 0]]) {
+    const report = validateRegisterGeometry(register, {
+      origin: badOrigin as unknown as readonly [number, number],
+    });
+    assert.equal(report.passed, false);
+    assert.ok(report.issues.some((i) => i.code === "invalid-origin"));
+  }
+
+  // Non-array features fails closed without throwing
+  const noFeatures = { ...register, features: null } as unknown as typeof register;
+  assert.equal(validateRegisterGeometry(noFeatures).passed, false);
+
+  // Null feature or feature with null properties fails closed without throwing
+  const malformedFeatures = {
+    ...register,
+    features: [
+      null,
+      { id: "L08-AHU", type: "Feature", geometry: null, properties: null },
+    ],
+  } as unknown as typeof register;
+  const malformedReport = validateRegisterGeometry(malformedFeatures);
+  assert.equal(malformedReport.passed, false);
+  assert.ok(malformedReport.issues.length >= 2);
+});
