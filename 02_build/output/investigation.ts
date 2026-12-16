@@ -321,6 +321,9 @@ export function validateMaintenanceHistory(records: readonly SyntheticMaintenanc
   errors: string[];
 } {
   const errors: string[] = [];
+  if (!Array.isArray(records)) {
+    return { valid: false, errors: ["Maintenance history must be an array"] };
+  }
   const seenIds = new Set<string>();
 
   for (const record of records) {
@@ -1256,6 +1259,9 @@ export function validateInvestigationReport(report: InvestigationReport): {
   errors: string[];
 } {
   const errors: string[] = [];
+  if (!report || typeof report !== "object" || Array.isArray(report)) {
+    return { valid: false, errors: ["Investigation report payload must be an object"] };
+  }
   if (report.schema !== INVESTIGATION_SCHEMA) {
     errors.push(`Unexpected investigation schema "${String(report.schema)}"`);
   }
@@ -1277,13 +1283,17 @@ export function validateInvestigationReport(report: InvestigationReport): {
   if (!rooms.some((r) => r.id === report.focusZone)) {
     errors.push(`Unknown investigation focusZone "${String(report.focusZone)}"`);
   }
-  if (
-    typeof report.minute !== "number" ||
-    !Number.isInteger(report.minute) ||
-    report.minute < start ||
-    report.minute > end
-  ) {
+  const validMinute =
+    typeof report.minute === "number" &&
+    Number.isInteger(report.minute) &&
+    report.minute >= start &&
+    report.minute <= end;
+  if (!validMinute) {
     errors.push(`Out-of-range investigation minute "${String(report.minute)}"`);
+  } else if (report.sgt !== clock(report.minute)) {
+    errors.push(
+      `Investigation SGT clock "${String(report.sgt)}" does not match minute ${report.minute}`,
+    );
   }
   if (parseCanonicalUtc(report.utc) === undefined) {
     errors.push(`Non-canonical investigation UTC timestamp "${String(report.utc)}"`);
@@ -1291,9 +1301,14 @@ export function validateInvestigationReport(report: InvestigationReport): {
   if (!Array.isArray(report.findings) || report.findings.length === 0) {
     errors.push("Investigation report must include at least one finding");
   } else {
-    for (const finding of report.findings) {
+    for (let i = 0; i < report.findings.length; i += 1) {
+      const finding = report.findings[i];
+      if (!finding || typeof finding !== "object" || Array.isArray(finding)) {
+        errors.push(`Investigation finding at index ${i} must be an object`);
+        continue;
+      }
       if (finding.provenance !== "simulated-study") {
-        errors.push(`Finding "${finding.id}" must keep provenance="simulated-study"`);
+        errors.push(`Finding "${String(finding.id)}" must keep provenance="simulated-study"`);
       }
       if (
         typeof finding.title !== "string" ||
@@ -1303,13 +1318,26 @@ export function validateInvestigationReport(report: InvestigationReport): {
         typeof finding.badgeText !== "string" ||
         finding.badgeText.trim().length === 0
       ) {
-        errors.push(`Finding "${finding.id}" must carry non-empty title, summary and badgeText`);
+        errors.push(`Finding "${String(finding.id)}" must carry non-empty title, summary and badgeText`);
+      }
+      if (typeof finding.primaryDeviceId !== "string" || !featureById.has(finding.primaryDeviceId)) {
+        errors.push(
+          `Finding "${String(finding.id)}" references unknown primaryDeviceId "${String(finding.primaryDeviceId)}"`,
+        );
+      }
+      if (
+        !Array.isArray(finding.affectedZones) ||
+        !finding.affectedZones.every((z: unknown) => rooms.some((r) => r.id === z))
+      ) {
+        errors.push(`Finding "${String(finding.id)}" carries invalid affectedZones`);
       }
       if (finding.liveAlarmState !== false) {
-        errors.push(`Finding "${finding.id}" must keep liveAlarmState=false`);
+        errors.push(`Finding "${String(finding.id)}" must keep liveAlarmState=false`);
       }
       if (finding.independentOfAirflowArrows !== true) {
-        errors.push(`Finding "${finding.id}" must stay independent of directional airflow arrows`);
+        errors.push(
+          `Finding "${String(finding.id)}" must stay independent of directional airflow arrows`,
+        );
       }
       const maintCheck = validateMaintenanceHistory(finding.maintenance);
       if (!maintCheck.valid) {

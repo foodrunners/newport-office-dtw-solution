@@ -353,9 +353,11 @@ export function Register({ selected, zone, layer }: Selection) {
                 {ifc.status === "revision-conflict" && (
                   <ul className="ifc-conflicts">
                     {ifc.conflicts.map((c) => (
-                      <li key={`${c.modelRevision}-${c.syntheticRef}`}>
+                      <li
+                        key={`${c.modelRevision}-${c.ifcClass}-${c.syntheticRef}-${c.propertySet}-${c.expectedProperties.join(",")}`}
+                      >
                         <b>{c.modelRevision}</b>: <code>{c.ifcClass}</code> ·{" "}
-                        <code>{c.syntheticRef}</code>
+                        <code>{c.syntheticRef}</code> · <code>{c.propertySet}</code>
                       </li>
                     ))}
                   </ul>

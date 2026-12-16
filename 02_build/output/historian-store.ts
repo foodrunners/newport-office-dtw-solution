@@ -274,9 +274,18 @@ export async function openHistorianStore(options: OpenStoreOptions = {}): Promis
       throw new Error("Historian store file exceeds maximum permitted size");
     }
 
-    const rawText = await readFile(filePath, "utf8");
+    const rawBytes = await readFile(filePath);
+    if (rawBytes.length >= 3 && rawBytes[0] === 0xef && rawBytes[1] === 0xbb && rawBytes[2] === 0xbf) {
+      throw new Error("Corrupt historian store: unexpected UTF-8 BOM");
+    }
+    let rawText: string;
+    try {
+      rawText = new TextDecoder("utf-8", { fatal: true }).decode(rawBytes);
+    } catch {
+      throw new Error("Corrupt historian store: invalid UTF-8 encoding");
+    }
     const arrivals = parseStoreContent(rawText);
-    const sha256 = createHash("sha256").update(rawText, "utf8").digest("hex");
+    const sha256 = createHash("sha256").update(rawBytes).digest("hex");
 
     return {
       filePath,

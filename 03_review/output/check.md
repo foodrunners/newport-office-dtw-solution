@@ -1,5 +1,18 @@
 pass
-# Review · Queue 6 Windows ADS/wildcard store & Historian causality guards, Green Mark/Changi/Investigation deep validator parity & self-unmounting focus/ARIA polish
+# Review · Queue 6 fatal UTF-8 store & canonical BIM/GIS parity, null-safe deep export validators, Playback/Register/Air-Guide polish & portable Newport.html handoff gate
+
+- `npm run check` (80 files linted with 0 warnings, strict TypeScript, 130/130 Node tests, `dist/index.html` SHA-256 `1417f9a3962c8f80f30abe9c3cab37f18a7c639d3157d6ea46595fb585461207`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in Node unit/contract tests (`03_review/{historian,contracts}.test.ts`):
+  - `openHistorianStore` rejects invalid UTF-8 byte sequences (`0xff 0xfe`) inside JSON string values and UTF-8 BOM (`0xEF 0xBB 0xBF`) prefixes instead of silently replacing corrupt bytes with `U+FFFD`.
+  - `validateCrosswalkEntries` fails closed safely on `null`/non-array/non-object entries without throwing `TypeError` and rejects duplicate `syntheticRef` values assigned to distinct devices; `isValidBimGisSummary` fails closed on swapped devices, mutated `propertySet`, mutated `expectedProperties`, and non-zero `conflictCount`.
+  - `validated` rejects ASCII control characters (`\x00`, `\t`, etc.) in draft cost `id`/`description`; `validateCostExport`, `validateGreenMarkExport`, `validateChangiExport`, `validateMaintenanceHistory`, and `validateInvestigationReport` fail closed safely on `null`/non-object/extra-key payloads without throwing `TypeError` and enforce deep `scopedCoverage`, `badgeText`/`evaluatedAtSgt`/`requiredLegCount`, `sgt === clock(minute)`, canonical `primaryDeviceId`, and canonical `affectedZones` parity.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - `#simulation/reference/SE/660/co2`: Level 8 Floor SVG exposes `role="img"`, and a simulated export failure alert clears immediately when switching zone (`NW`) or Trend metric (`temp`).
+  - `#review/assets/VAV-SE/SE/cooling`: toggling the synthetic IFC revision-conflict probe displays both conflicting `propertySet` identifiers (`Pset_AirTerminalBoxTypeCommon` and `Pset_DamperTypeControlDamper`) inside `.ifc-conflicts`.
+  - `#systems/cooling/SE/L08-AHU`: keyboard-focused `.air-guide button` renders the uniform `3px solid rgb(244, 176, 104)` (`var(--focus-dark)`) dark-bar focus ring.
+  - Standalone renamed portable `Newport.html` (copied into an isolated disposable `.local/stabilisation/portable-handoff/` directory and removed afterward) opens cleanly via `file://` with zero external requests and zero console/page errors across all five documented demo stops (`#building/8/cooling/SE/L08-AHU`, `#review/assets/VAV-SE/SE/cooling`, `#review/investigation/fan/SE/660`, `#review/historian/recovery/L08-IAQ.CO2`, `#green/iaq/unconnected`, `#review/travel`).
+
+## Queue 6 Windows ADS/wildcard store & Historian causality guards, Green Mark/Changi/Investigation deep validator parity & self-unmounting focus/ARIA polish
 
 - `npm run check` (80 files linted with 0 warnings, strict TypeScript, 127/127 Node tests, `dist/index.html` SHA-256 `4ab9773005e8259aca5451d2f534694b3d7dde11f287da65cd62aa2c58d1e9a5`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in Node unit/contract tests (`03_review/{historian,contracts}.test.ts`):

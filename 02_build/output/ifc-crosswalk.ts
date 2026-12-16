@@ -146,34 +146,56 @@ export function validateCrosswalkEntries(entries: readonly SyntheticIfcEntry[]):
   errors: string[];
 } {
   const errors: string[] = [];
-  for (const entry of entries) {
-    if (!registerDeviceIds.has(entry.deviceId)) {
-      errors.push(`Unknown deviceId "${entry.deviceId}"`);
+  if (!Array.isArray(entries)) {
+    return { valid: false, errors: ["Crosswalk entries must be an array"] };
+  }
+  const refOwners = new Map<string, string>();
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      errors.push(`Crosswalk entry at index ${i} must be an object`);
+      continue;
+    }
+    if (typeof entry.deviceId !== "string" || !registerDeviceIds.has(entry.deviceId)) {
+      errors.push(`Unknown deviceId "${String(entry.deviceId)}"`);
     }
     if (typeof entry.ifcClass !== "string" || entry.ifcClass.trim().length === 0) {
-      errors.push(`Entry for "${entry.deviceId}" must specify a non-empty ifcClass`);
+      errors.push(`Entry for "${String(entry.deviceId)}" must specify a non-empty ifcClass`);
     }
-    if (!SYNTHETIC_REF_PATTERN.test(entry.syntheticRef)) {
-      errors.push(`Crosswalk ref "${entry.syntheticRef}" must use SYNTHETIC-IFC- prefix (never invent real GlobalIds)`);
+    if (typeof entry.syntheticRef !== "string" || !SYNTHETIC_REF_PATTERN.test(entry.syntheticRef)) {
+      errors.push(
+        `Crosswalk ref "${String(entry.syntheticRef)}" must use SYNTHETIC-IFC- prefix (never invent real GlobalIds)`,
+      );
+    } else if (typeof entry.deviceId === "string" && registerDeviceIds.has(entry.deviceId)) {
+      const existingOwner = refOwners.get(entry.syntheticRef);
+      if (existingOwner && existingOwner !== entry.deviceId) {
+        errors.push(
+          `Duplicate syntheticRef "${entry.syntheticRef}" assigned to both "${existingOwner}" and "${entry.deviceId}"`,
+        );
+      } else {
+        refOwners.set(entry.syntheticRef, entry.deviceId);
+      }
     }
     if (typeof entry.modelRevision !== "string" || entry.modelRevision.trim().length === 0) {
-      errors.push(`Entry for "${entry.deviceId}" must specify a non-empty modelRevision`);
+      errors.push(`Entry for "${String(entry.deviceId)}" must specify a non-empty modelRevision`);
     }
     if (entry.provenance !== "synthetic-study") {
-      errors.push(`Entry for "${entry.deviceId}" must declare provenance "synthetic-study"`);
+      errors.push(`Entry for "${String(entry.deviceId)}" must declare provenance "synthetic-study"`);
     }
     if (entry.approvedPlacement !== false) {
-      errors.push(`Entry for "${entry.deviceId}" must keep approvedPlacement=false`);
+      errors.push(`Entry for "${String(entry.deviceId)}" must keep approvedPlacement=false`);
     }
     if (typeof entry.propertySet !== "string" || entry.propertySet.trim().length === 0) {
-      errors.push(`Entry for "${entry.deviceId}" must specify a non-empty propertySet`);
+      errors.push(`Entry for "${String(entry.deviceId)}" must specify a non-empty propertySet`);
     }
     if (
       !Array.isArray(entry.expectedProperties) ||
       entry.expectedProperties.length === 0 ||
-      !entry.expectedProperties.every((p) => typeof p === "string" && p.trim().length > 0)
+      !entry.expectedProperties.every((p: unknown) => typeof p === "string" && p.trim().length > 0)
     ) {
-      errors.push(`Entry for "${entry.deviceId}" must list at least one non-empty expected property`);
+      errors.push(
+        `Entry for "${String(entry.deviceId)}" must list at least one non-empty expected property`,
+      );
     }
   }
   return { valid: errors.length === 0, errors };
@@ -279,6 +301,27 @@ function isSyntheticIfcEntry(raw: unknown): raw is SyntheticIfcEntry {
   );
 }
 
+function entriesMatchCanonical(
+  actual: readonly SyntheticIfcEntry[],
+  expected: readonly SyntheticIfcEntry[],
+): boolean {
+  if (actual.length !== expected.length) return false;
+  return expected.every((exp, i) => {
+    const act = actual[i];
+    return (
+      act.deviceId === exp.deviceId &&
+      act.ifcClass === exp.ifcClass &&
+      act.syntheticRef === exp.syntheticRef &&
+      act.modelRevision === exp.modelRevision &&
+      act.provenance === exp.provenance &&
+      act.approvedPlacement === exp.approvedPlacement &&
+      act.propertySet === exp.propertySet &&
+      act.expectedProperties.length === exp.expectedProperties.length &&
+      act.expectedProperties.every((p, j) => p === exp.expectedProperties[j])
+    );
+  });
+}
+
 export function isValidBimGisSummary(raw: unknown): raw is BimGisSummary {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
   const obj = raw as Record<string, unknown>;
@@ -326,12 +369,13 @@ export function isValidBimGisSummary(raw: unknown): raw is BimGisSummary {
   const canonicalCrosswalk = ifcCrosswalkSummary(defaultIfcCrosswalk);
   return (
     expectedCrosswalk.valid &&
-    entries.length === defaultIfcCrosswalk.length &&
+    entriesMatchCanonical(entries, defaultIfcCrosswalk) &&
     x.mappedCount === expectedCrosswalk.mappedCount &&
     x.mappedCount === canonicalCrosswalk.mappedCount &&
     x.absentCount === expectedCrosswalk.absentCount &&
     x.absentCount === canonicalCrosswalk.absentCount &&
     x.conflictCount === expectedCrosswalk.conflictCount &&
+    x.conflictCount === canonicalCrosswalk.conflictCount &&
     x.totalDevices === expectedCrosswalk.totalDevices
   );
 }

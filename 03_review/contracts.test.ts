@@ -1239,3 +1239,253 @@ test("Green Mark, Changi Transport and Investigation validators enforce canonica
   (invBlankTitle.findings[0] as { title: string }).title = "  ";
   assert.equal(validateInvestigationReport(invBlankTitle).valid, false);
 });
+
+test("validateCrosswalkEntries and isValidBimGisSummary fail closed on null entries, duplicate cross-device syntheticRef, and tampered crosswalk swaps", async () => {
+  const {
+    buildBimGisSummary,
+    defaultIfcCrosswalk,
+    isValidBimGisSummary,
+    syntheticConflictEntries,
+    validateCrosswalkEntries,
+  } = await import("../02_build/output/ifc-crosswalk.ts");
+
+  // Canonical and conflict fixtures remain valid
+  assert.equal(validateCrosswalkEntries(defaultIfcCrosswalk).valid, true);
+  assert.equal(validateCrosswalkEntries(syntheticConflictEntries).valid, true);
+
+  // Null / non-object / non-array inputs must fail closed without throwing TypeError
+  assert.equal(
+    validateCrosswalkEntries(null as unknown as typeof defaultIfcCrosswalk).valid,
+    false,
+  );
+  assert.equal(
+    validateCrosswalkEntries([null as unknown as (typeof defaultIfcCrosswalk)[number]]).valid,
+    false,
+  );
+
+  // Duplicate syntheticRef shared across two distinct devices must be rejected
+  const dupRefEntries = [
+    ...defaultIfcCrosswalk,
+    {
+      ...defaultIfcCrosswalk[0],
+      deviceId: "DIF-SE",
+      // intentionally reuses defaultIfcCrosswalk[0].syntheticRef on a different device
+    },
+  ];
+  assert.equal(validateCrosswalkEntries(dupRefEntries).valid, false);
+
+  // isValidBimGisSummary must reject forged device swaps / mutated propertySet / mutated expectedProperties
+  const summary = buildBimGisSummary();
+  assert.equal(isValidBimGisSummary(summary), true);
+
+  // Swap canonical L08-AHU entry for a fabricated valid entry on DIF-SE (keeps mappedCount=8, absentCount=33!)
+  const swapped = {
+    ...summary,
+    ifcCrosswalk: {
+      ...summary.ifcCrosswalk,
+      entries: summary.ifcCrosswalk.entries.map((entry, idx) =>
+        idx === 0
+          ? {
+              ...entry,
+              deviceId: "DIF-SE",
+              syntheticRef: "SYNTHETIC-IFC-L08-DIF-SE-999",
+            }
+          : entry,
+      ),
+    },
+  };
+  assert.equal(isValidBimGisSummary(swapped), false);
+
+  // Mutate propertySet on canonical entry
+  const mutatedPset = {
+    ...summary,
+    ifcCrosswalk: {
+      ...summary.ifcCrosswalk,
+      entries: summary.ifcCrosswalk.entries.map((entry, idx) =>
+        idx === 0 ? { ...entry, propertySet: "Pset_TamperedCommon" } : entry,
+      ),
+    },
+  };
+  assert.equal(isValidBimGisSummary(mutatedPset), false);
+
+  // Mutate expectedProperties on canonical entry
+  const mutatedProps = {
+    ...summary,
+    ifcCrosswalk: {
+      ...summary.ifcCrosswalk,
+      entries: summary.ifcCrosswalk.entries.map((entry, idx) =>
+        idx === 0 ? { ...entry, expectedProperties: ["TamperedProperty"] } : entry,
+      ),
+    },
+  };
+  assert.equal(isValidBimGisSummary(mutatedProps), false);
+});
+
+test("Cost, Green Mark, Changi Transport and Investigation validators fail closed on null/non-object inputs, control chars, and deep coverage/clock/device parity", async () => {
+  const { buildCostExport, validateCostExport, validated } = await import(
+    "../02_build/output/cost.ts"
+  );
+  const { buildGreenMarkExport, evaluateGreenMarkEvidence, validateGreenMarkExport } = await import(
+    "../02_build/output/green-mark.ts"
+  );
+  const { buildChangiExport, evaluateChangiScenario, validateChangiExport } = await import(
+    "../02_build/output/transport.ts"
+  );
+  const {
+    investigateScenario,
+    validateInvestigationReport,
+    validateMaintenanceHistory,
+  } = await import("../02_build/output/investigation.ts");
+
+  // 1. Cost draft control-char guard & validateCostExport null/extra-key fail-closed safety
+  assert.throws(
+    () =>
+      validated([
+        {
+          id: "draft-1",
+          asset: "L08-AHU",
+          description: "Filter\x00replacement",
+          cents: 12000,
+          year: 2026,
+          kind: "OPEX",
+        },
+      ]),
+    /Invalid plan entry/,
+  );
+  assert.throws(
+    () =>
+      validated([
+        {
+          id: "draft\t1",
+          asset: "L08-AHU",
+          description: "Filter replacement",
+          cents: 12000,
+          year: 2026,
+          kind: "OPEX",
+        },
+      ]),
+    /Invalid plan entry/,
+  );
+  const goodCost = buildCostExport([
+    {
+      id: "draft-1",
+      asset: "L08-AHU",
+      description: "Filter replacement",
+      cents: 12000,
+      year: 2026,
+      kind: "OPEX",
+    },
+  ]);
+  assert.equal(validateCostExport(goodCost).valid, true);
+  for (const bad of [null, undefined, "bad", 42, []]) {
+    assert.equal(
+      validateCostExport(bad as unknown as typeof goodCost).valid,
+      false,
+    );
+  }
+  assert.equal(
+    validateCostExport({ ...goodCost, approved: true } as unknown as typeof goodCost).valid,
+    false,
+  );
+
+  // 2. Green Mark export null-safety and deep scopedCoverage parity
+  const gmExport = buildGreenMarkExport(
+    evaluateGreenMarkEvidence("iaq", "unconnected"),
+    "2026-12-16T07:00:00.000Z",
+  );
+  assert.equal(validateGreenMarkExport(gmExport).valid, true);
+  for (const bad of [null, undefined, "bad", []]) {
+    assert.equal(
+      validateGreenMarkExport(bad as unknown as typeof gmExport).valid,
+      false,
+    );
+  }
+  assert.equal(
+    validateGreenMarkExport({
+      ...gmExport,
+      scopedCoverage: { ...gmExport.scopedCoverage, scopeLabel: "   " },
+    }).valid,
+    false,
+  );
+  assert.equal(
+    validateGreenMarkExport({
+      ...gmExport,
+      scopedCoverage: { ...gmExport.scopedCoverage, coverageRatio: "" },
+    }).valid,
+    false,
+  );
+  assert.equal(
+    validateGreenMarkExport({
+      ...gmExport,
+      scopedCoverage: {
+        ...gmExport.scopedCoverage,
+        coveredMetrics: [42 as unknown as string],
+      },
+    }).valid,
+    false,
+  );
+
+  // 3. Changi Transport export null-safety and badgeText / evaluatedAtSgt / requiredLegCount parity
+  const trvExport = buildChangiExport(
+    evaluateChangiScenario("rail", "unconnected", "T3"),
+    "2026-12-16T07:00:00.000Z",
+  );
+  assert.equal(validateChangiExport(trvExport).valid, true);
+  for (const bad of [null, undefined, "bad", []]) {
+    assert.equal(
+      validateChangiExport(bad as unknown as typeof trvExport).valid,
+      false,
+    );
+  }
+  assert.equal(
+    validateChangiExport({ ...trvExport, badgeText: "   " }).valid,
+    false,
+  );
+  assert.equal(
+    validateChangiExport({ ...trvExport, evaluatedAtSgt: "" }).valid,
+    false,
+  );
+  assert.equal(
+    validateChangiExport({ ...trvExport, requiredLegCount: 0, legs: [] }).valid,
+    false,
+  );
+
+  // 4. Investigation report & maintenance history null-safety + clock/device/zone parity
+  assert.equal(
+    validateMaintenanceHistory(null as unknown as []).valid,
+    false,
+  );
+  const invReport = investigateScenario("fan", 660, "SE");
+  assert.equal(validateInvestigationReport(invReport).valid, true);
+  for (const bad of [null, undefined, "bad", []]) {
+    assert.equal(
+      validateInvestigationReport(bad as unknown as typeof invReport).valid,
+      false,
+    );
+  }
+  assert.equal(
+    validateInvestigationReport({ ...invReport, sgt: "23:59" }).valid,
+    false,
+  );
+  const invNullFinding = {
+    ...invReport,
+    findings: [null as unknown as (typeof invReport.findings)[number]],
+  };
+  assert.equal(validateInvestigationReport(invNullFinding).valid, false);
+  const invBadDevice = {
+    ...invReport,
+    findings: invReport.findings.map((f, idx) =>
+      idx === 0 ? { ...f, primaryDeviceId: "FAKE-DEV" } : f,
+    ),
+  };
+  assert.equal(validateInvestigationReport(invBadDevice).valid, false);
+  const invBadZone = {
+    ...invReport,
+    findings: invReport.findings.map((f, idx) =>
+      idx === 0
+        ? { ...f, affectedZones: ["ZZ" as (typeof f.affectedZones)[number]] }
+        : f,
+    ),
+  };
+  assert.equal(validateInvestigationReport(invBadZone).valid, false);
+});

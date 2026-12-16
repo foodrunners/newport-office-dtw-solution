@@ -851,6 +851,9 @@ export function validateGreenMarkExport(pack: GreenMarkReadinessExport): {
   errors: string[];
 } {
   const errors: string[] = [];
+  if (!pack || typeof pack !== "object" || Array.isArray(pack)) {
+    return { valid: false, errors: ["Green Mark export payload must be an object"] };
+  }
   if (pack.schema !== GREEN_MARK_EXPORT_SCHEMA) {
     errors.push(`Unexpected export schema "${String(pack.schema)}"`);
   }
@@ -921,8 +924,30 @@ export function validateGreenMarkExport(pack: GreenMarkReadinessExport): {
   if (parseCanonicalUtc(pack.exportedAtUtc) === undefined) {
     errors.push(`Non-canonical exportedAtUtc "${String(pack.exportedAtUtc)}"`);
   }
-  if (pack.scopedCoverage?.wholeBuildingValid !== false) {
-    errors.push("Study export must keep scopedCoverage.wholeBuildingValid=false");
+  if (
+    !pack.scopedCoverage ||
+    typeof pack.scopedCoverage !== "object" ||
+    Array.isArray(pack.scopedCoverage)
+  ) {
+    errors.push("Study export must carry a valid scopedCoverage object");
+  } else {
+    if (pack.scopedCoverage.wholeBuildingValid !== false) {
+      errors.push("Study export must keep scopedCoverage.wholeBuildingValid=false");
+    }
+    if (!isNonEmptyString(pack.scopedCoverage.scopeLabel)) {
+      errors.push("Study export must carry a non-empty scopedCoverage.scopeLabel");
+    }
+    if (!isNonEmptyString(pack.scopedCoverage.coverageRatio)) {
+      errors.push("Study export must carry a non-empty scopedCoverage.coverageRatio");
+    }
+    if (
+      !Array.isArray(pack.scopedCoverage.coveredMetrics) ||
+      !pack.scopedCoverage.coveredMetrics.every(isNonEmptyString) ||
+      !Array.isArray(pack.scopedCoverage.missingMetrics) ||
+      !pack.scopedCoverage.missingMetrics.every(isNonEmptyString)
+    ) {
+      errors.push("Study export scopedCoverage metrics lists must contain non-empty strings");
+    }
   }
   if (
     !Array.isArray(pack.metricChecks) ||

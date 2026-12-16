@@ -796,3 +796,41 @@ test("openHistorianStore rejects Windows ADS/wildcard dir chars and isValidHisto
     false,
   );
 });
+
+test("openHistorianStore rejects invalid UTF-8 byte sequences and UTF-8 BOM prefixes instead of silently substituting replacement characters", async (t) => {
+  const { mkdtemp, readFile, rm, writeFile } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { openHistorianStore } = await import("../02_build/output/historian-store.ts");
+
+  const dir = await mkdtemp(resolve(process.cwd(), ".local", "hist-utf8-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const baseline = await openHistorianStore({ dir, filename: "baseline.ndjson", rebuild: true });
+  const rawBytes = await readFile(baseline.filePath);
+
+  // 1. Corrupt invalid UTF-8 bytes embedded inside a JSON string field (raw.source)
+  // Without fatal UTF-8 decoding, Node readFile(..., "utf8") silently turns 0xff 0xfe into U+FFFD and parses JSON!
+  const needle = Buffer.from('"fixture-ibms-l08"', "utf8");
+  const idx = rawBytes.indexOf(needle);
+  assert.ok(idx > 0, "Expected fixture-ibms-l08 in baseline NDJSON");
+  const badUtf8 = Buffer.concat([
+    rawBytes.subarray(0, idx + 1),
+    Buffer.from([0x66, 0x69, 0x78, 0xff, 0xfe]),
+    rawBytes.subarray(idx + 6),
+  ]);
+  await writeFile(resolve(dir, "bad-utf8.ndjson"), badUtf8);
+  await assert.rejects(
+    () => openHistorianStore({ dir, filename: "bad-utf8.ndjson" }),
+    /UTF-8|Corrupt historian store/i,
+  );
+
+  // 2. UTF-8 BOM prefix on NDJSON must fail closed
+  const bomPrefixed = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), rawBytes]);
+  await writeFile(resolve(dir, "bom.ndjson"), bomPrefixed);
+  await assert.rejects(
+    () => openHistorianStore({ dir, filename: "bom.ndjson" }),
+    /Corrupt historian store|BOM|UTF-8/i,
+  );
+});

@@ -1426,6 +1426,9 @@ export function validateChangiExport(pack: ChangiTransportExport): {
   errors: string[];
 } {
   const errors: string[] = [];
+  if (!pack || typeof pack !== "object" || Array.isArray(pack)) {
+    return { valid: false, errors: ["Changi transport export payload must be an object"] };
+  }
   if (pack.schema !== CHANGI_EXPORT_SCHEMA) {
     errors.push(`Unexpected export schema "${String(pack.schema)}"`);
   }
@@ -1461,6 +1464,19 @@ export function validateChangiExport(pack: ChangiTransportExport): {
   }
   if (parseCanonicalUtc(pack.evaluatedAtUtc) === undefined) {
     errors.push(`Non-canonical evaluatedAtUtc "${String(pack.evaluatedAtUtc)}"`);
+  }
+  if (typeof pack.evaluatedAtSgt !== "string" || pack.evaluatedAtSgt.trim().length === 0) {
+    errors.push("Study export must carry a non-empty evaluatedAtSgt");
+  }
+  if (typeof pack.badgeText !== "string" || pack.badgeText.trim().length === 0) {
+    errors.push("Study export must carry a non-empty badgeText");
+  }
+  if (
+    typeof pack.requiredLegCount !== "number" ||
+    !Number.isInteger(pack.requiredLegCount) ||
+    pack.requiredLegCount <= 0
+  ) {
+    errors.push("Study export requiredLegCount must be a positive integer");
   }
   if (pack.mode !== "rail" && pack.mode !== "road") {
     errors.push(`Unsupported Changi transport mode "${String(pack.mode)}"`);

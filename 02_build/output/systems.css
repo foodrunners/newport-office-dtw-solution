@@ -128,7 +128,6 @@
   font-weight: 700;
 }
 .air-guide button:where(:hover) { background: white; }
-.air-guide button:where(:focus-visible) { outline: 2px solid white; outline-offset: 3px; }
 .air-guide span { display: block; color: #c5dbdf; font-size: 12px; }
 @container (max-width: 490px) {
   .air-guide { font-size: 11px; gap: 8px; padding: 8px; }

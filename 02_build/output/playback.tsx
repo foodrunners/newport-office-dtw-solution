@@ -64,7 +64,7 @@ function Floor({
         </span>
       </div>
       <div className="lab-plan">
-        <svg viewBox="-59 -30 92 62" textAnchor="middle">
+        <svg viewBox="-59 -30 92 62" textAnchor="middle" role="img">
           <title>Level 8 · Bernam to the north and Keppel to the south</title>
           <Underlay />
           {rooms.map((r) => (
@@ -311,7 +311,9 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
   const [metric, setMetric] = useState<Metric>(parsed.metric);
   const [minute, setMinute] = useState<number>(parsed.minute);
   const [playing, setPlaying] = useState(false);
-  const [exportError, setExportError] = useState("");
+  const exportScopeKey = `${scenario}:${room.id}:${minute}:${metric}`;
+  const [exportFailure, setExportFailure] = useState<{ key: string; message: string } | null>(null);
+  const exportError = exportFailure?.key === exportScopeKey ? exportFailure.message : "";
   const syncedNav = useRef(navSeq);
 
   useEffect(() => {
@@ -323,7 +325,7 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
     setRoom(rooms.find((r) => r.id === next.zoneId) ?? rooms[3]);
     setMinute(next.minute);
     setMetric(next.metric);
-    setExportError("");
+    setExportFailure(null);
   }, [name, zoneId, time, field, navSeq]);
 
   const day = useMemo(() => (scenario === "reference" ? refDay : simulate(scenario)), [scenario]);
@@ -373,7 +375,7 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
             value={scenario}
             onChange={(e) => {
               setPlaying(false);
-              setExportError("");
+              setExportFailure(null);
               setScenario(e.target.value as Scenario);
             }}
           >
@@ -388,8 +390,13 @@ export function Playback({ initial, navSeq = 0 }: { initial: (string | undefined
           type="button"
           className="secondary"
           onClick={() => {
-            setExportError(
-              exportDay(day) ? "" : "Export failed validation or browser download was blocked.",
+            setExportFailure(
+              exportDay(day)
+                ? null
+                : {
+                    key: exportScopeKey,
+                    message: "Export failed validation or browser download was blocked.",
+                  },
             );
           }}
         >

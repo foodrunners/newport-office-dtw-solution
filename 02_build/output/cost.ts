@@ -13,6 +13,15 @@ export function totals(rows: Line[], year: number) {
   return sum;
 }
 const LINE_KEYS = new Set(["id", "asset", "description", "cents", "year", "kind"]);
+const EXPORT_KEYS = new Set(["currency", "unit", "status", "rows"]);
+
+function hasControlChar(s: string): boolean {
+  for (let i = 0; i < s.length; i += 1) {
+    const code = s.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
 
 export function validated(value: unknown): Line[] {
   const ids = new Set<string>();
@@ -26,10 +35,12 @@ export function validated(value: unknown): Line[] {
       typeof r.id !== "string" ||
       !r.id.trim() ||
       r.id.length > 64 ||
+      hasControlChar(r.id) ||
       ids.has(r.id) ||
       typeof r.description !== "string" ||
       !r.description.trim() ||
       r.description.length > 96 ||
+      hasControlChar(r.description) ||
       !Number.isInteger(r.year) ||
       r.year < 2000 ||
       r.year > 2100 ||
@@ -79,6 +90,13 @@ export function buildCostExport(rows: Line[]): CostExport {
 
 export function validateCostExport(pack: CostExport): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
+  if (!pack || typeof pack !== "object" || Array.isArray(pack)) {
+    return { valid: false, errors: ["Cost export payload must be an object"] };
+  }
+  const keys = Object.keys(pack);
+  if (keys.length !== EXPORT_KEYS.size || !keys.every((k) => EXPORT_KEYS.has(k))) {
+    errors.push("Cost export payload contains unexpected or missing top-level keys");
+  }
   if (pack.currency !== "SGD") errors.push(`Unexpected currency "${String(pack.currency)}"`);
   if (pack.unit !== "cents") errors.push(`Unexpected unit "${String(pack.unit)}"`);
   if (pack.status !== "draft") errors.push(`Cost export status must remain "draft"`);

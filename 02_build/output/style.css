@@ -51,7 +51,8 @@ header :focus-visible,
 .b-train :focus-visible,
 .b-scrub :focus-visible,
 .lab-clock :focus-visible,
-.mrt-demo :focus-visible {
+.mrt-demo :focus-visible,
+.air-guide :focus-visible {
   outline-color: var(--focus-dark);
 }
 header nav a:focus-visible,

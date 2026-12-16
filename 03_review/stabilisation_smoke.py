@@ -3,6 +3,7 @@ import io
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import time
 import urllib.error
@@ -1327,8 +1328,80 @@ with sync_playwright() as p:
     }""")
     assert unhidden_systems == 0, f"Expected all Systems legend swatches to have aria-hidden='true', found {unhidden_systems} without"
 
+    # Session 18 — Playback Floor SVG role="img", scoped export alert clearing on zone/metric change,
+    # IFC conflict property-set visibility, and uniform dark-bar focus ring on .air-guide button
+    qpage.goto(uri + "#simulation/reference/SE/660/co2", wait_until="load")
+    expect(qpage.locator(".lab-plan svg")).to_have_attribute("role", "img")
+    qpage.evaluate("""() => {
+      window.__origCreateObjectURL = URL.createObjectURL;
+      URL.createObjectURL = () => { throw new Error('simulated playback export failure'); };
+    }""")
+    qpage.get_by_role("button", name="Export day CSV").click()
+    expect(qpage.locator('.lab [role="alert"]')).to_have_count(1)
+    qpage.locator('[data-sim-zone="NW"]').click()
+    expect(qpage.locator('.lab [role="alert"]')).to_have_count(0)
+    qpage.get_by_role("button", name="Export day CSV").click()
+    expect(qpage.locator('.lab [role="alert"]')).to_have_count(1)
+    qpage.locator('.lab-trend select').select_option("temp")
+    expect(qpage.locator('.lab [role="alert"]')).to_have_count(0)
+    qpage.evaluate("() => { URL.createObjectURL = window.__origCreateObjectURL; }")
+
+    # Service register IFC revision-conflict list displays conflicting propertySet names
+    qpage.goto(uri + "#review/assets/VAV-SE/SE/cooling", wait_until="load")
+    qpage.get_by_label("Test revision-conflict probe (VAV-SE)").check()
+    conflicts_text = qpage.locator(".ifc-conflicts").inner_text()
+    assert "Pset_AirTerminalBoxTypeCommon" in conflicts_text and "Pset_DamperTypeControlDamper" in conflicts_text, (
+        f"Expected conflicting propertySet names in .ifc-conflicts, got: {conflicts_text!r}"
+    )
+
+    # Systems .air-guide button uses uniform 3px var(--focus-dark) (#f4b068) dark-bar focus ring
+    qpage.goto(uri + "#systems/cooling/SE/L08-AHU", wait_until="load")
+    air_btn = qpage.locator(".air-guide button")
+    expect(air_btn).to_be_visible()
+    qpage.keyboard.press("Tab")
+    air_btn.focus()
+    air_focus = qpage.evaluate("""() => {
+      const btn = document.querySelector('.air-guide button');
+      const cs = btn ? getComputedStyle(btn) : null;
+      return cs ? { width: cs.outlineWidth, color: cs.outlineColor, matches: btn.matches(':focus-visible') } : null;
+    }""")
+    assert air_focus and air_focus["matches"] and air_focus["width"] == "3px" and air_focus["color"] == "rgb(244, 176, 104)", (
+        f"Expected .air-guide button :focus-visible to use 3px rgb(244, 176, 104) (--focus-dark), got {air_focus}"
+    )
+
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()
+
+    # Standalone renamed portable Newport.html 5-stop demo handoff verification (zero network, separate folder)
+    portable_dir = shots / "portable-handoff"
+    shutil.rmtree(portable_dir, ignore_errors=True)
+    portable_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        portable_file = portable_dir / "Newport.html"
+        shutil.copy2("dist/index.html", portable_file)
+        portable_uri = portable_file.resolve().as_uri()
+        pctx = browser.new_context(viewport={"width": 1280, "height": 840}, reduced_motion="reduce")
+        ppage = pctx.new_page()
+        perrors = []
+        pexternal = []
+        ppage.on("pageerror", lambda e: perrors.append(str(e)))
+        ppage.on("console", lambda m: perrors.append(m.text) if m.type == "error" else None)
+        ppage.on("request", lambda r: pexternal.append(r.url) if r.url.startswith(("http://", "https://")) else None)
+        for stop_hash, expected_text in [
+            ("#building/8/cooling/SE/L08-AHU", "Play airflow"),
+            ("#review/assets/VAV-SE/SE/cooling", "35 mapped"),
+            ("#review/investigation/fan/SE/660", "SYNTH-WO-"),
+            ("#review/historian/recovery/L08-IAQ.CO2", "L08-IAQ.CO2"),
+            ("#green/iaq/unconnected", "No certification or credit claimed"),
+            ("#review/travel", "EW4"),
+        ]:
+            ppage.goto(portable_uri + stop_hash, wait_until="load")
+            expect(ppage.locator("body")).to_contain_text(expected_text)
+        assert not pexternal, f"Portable Newport.html triggered external requests: {pexternal}"
+        assert not perrors, f"Portable Newport.html console/page errors: {perrors}"
+        pctx.close()
+    finally:
+        shutil.rmtree(portable_dir, ignore_errors=True)
 
     # Live CLI entrypoint subprocess verification (exercises Windows case-variant path normalization when on Windows)
     repo_root = pathlib.Path.cwd()
