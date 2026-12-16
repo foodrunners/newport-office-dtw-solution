@@ -123,3 +123,62 @@ test("trainPose, clock and railDay fail closed on NaN or out-of-range inputs", a
     assert.match(out.date, /^\d{4}-\d{2}-\d{2}$/);
   }
 });
+
+test("trainPose fails closed cleanly on malformed tracks, boundary at-indices, and non-finite coordinates", async () => {
+  const { trainPose } = await metro();
+
+  // 1. Null / empty / short tracks never throw TypeError and always return finite coordinates
+  for (const badTrack of [
+    null,
+    { p: [], at: 0 },
+    { p: [[10, 20]], at: 0 },
+    { p: [[10, 20], [30, 40]], at: 5 },
+    { p: [[10, 20], [30, 40]], at: -1 },
+  ]) {
+    const pose = trainPose(badTrack as unknown as { p: number[][]; at: number }, 2);
+    assert.equal(Number.isFinite(pose.x), true);
+    assert.equal(Number.isFinite(pose.y), true);
+    assert.equal(Number.isFinite(pose.angle), true);
+  }
+
+  // 2. Boundary anchor (at === 0 approaching with step=-1, or at === p.length-1 departing with step=+1)
+  const startBoundary = trainPose(
+    {
+      p: [
+        [15, 25],
+        [45, 25],
+      ],
+      at: 0,
+    },
+    1,
+  );
+  assert.deepEqual(startBoundary, { x: 15, y: 25, angle: 0, phase: "Approaching" });
+
+  const endBoundary = trainPose(
+    {
+      p: [
+        [15, 25],
+        [45, 25],
+      ],
+      at: 1,
+    },
+    10,
+  );
+  assert.deepEqual(endBoundary, { x: 45, y: 25, angle: 0, phase: "Departing" });
+
+  // 3. Non-finite coordinates in track points fail closed without emitting NaN
+  const nanCoord = trainPose(
+    {
+      p: [
+        [0, 0],
+        [10, Number.NaN],
+        [20, 0],
+      ],
+      at: 1,
+    },
+    2,
+  );
+  assert.equal(Number.isFinite(nanCoord.x), true);
+  assert.equal(Number.isFinite(nanCoord.y), true);
+  assert.equal(Number.isFinite(nanCoord.angle), true);
+});

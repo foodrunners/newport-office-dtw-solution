@@ -154,11 +154,46 @@ export function trainPose(track: { p: number[][]; at: number }, seconds: number)
   const safeSeconds = Number.isFinite(seconds) ? seconds : 0;
   const t = Math.max(0, Math.min(12, safeSeconds));
   const phase = t < 5 ? "Approaching" : t <= 7 ? "At station" : t < 12 ? "Departing" : "Departed";
+  if (
+    !track ||
+    !Array.isArray(track.p) ||
+    !Number.isInteger(track.at) ||
+    track.at < 0 ||
+    track.at >= track.p.length
+  ) {
+    return { x: 0, y: 0, angle: 0, phase };
+  }
+  const anchor = track.p[track.at];
+  if (
+    !Array.isArray(anchor) ||
+    anchor.length < 2 ||
+    !Number.isFinite(anchor[0]) ||
+    !Number.isFinite(anchor[1])
+  ) {
+    return { x: 0, y: 0, angle: 0, phase };
+  }
   const step = t < 5 ? -1 : 1;
   let distance = 130 * (Math.max(0, Math.abs(t - 6) - 1) / 5) ** 2;
   for (let i = track.at; ; i += step) {
-    const [x, y] = track.p[i],
-      next = track.p[i + step];
+    const curr = track.p[i];
+    const next = track.p[i + step];
+    if (
+      !Array.isArray(curr) ||
+      curr.length < 2 ||
+      !Number.isFinite(curr[0]) ||
+      !Number.isFinite(curr[1])
+    ) {
+      return { x: anchor[0], y: anchor[1], angle: 0, phase };
+    }
+    if (
+      !Array.isArray(next) ||
+      next.length < 2 ||
+      !Number.isFinite(next[0]) ||
+      !Number.isFinite(next[1])
+    ) {
+      return { x: curr[0], y: curr[1], angle: 0, phase };
+    }
+    const [x, y] = curr;
     const dx = next[0] - x,
       dy = next[1] - y,
       length = Math.hypot(dx, dy);

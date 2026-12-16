@@ -12,9 +12,11 @@ export type Metric = keyof typeof trends;
 export const units = new Map(schedule.map((p) => [p.id, p.unit]));
 const digits = (unit: string) => (unit === "ppm" || unit === "L/s" ? 0 : unit === "kW" ? 2 : 1);
 export function display(frame: Frame, id: string, compact = false) {
-  const sample = frame.points[id];
+  const sample = frame?.points?.[id];
+  if (!sample) return "Missing";
   if (sample.value === null) return sample.quality === "missing" ? "Missing" : "Inactive";
   if (typeof sample.value === "string") return sample.value;
+  if (!Number.isFinite(sample.value)) return "Missing";
   const unit = units.get(id) ?? "";
   return `${sample.value.toFixed(digits(unit))}${compact ? "" : ` ${unit}`}`;
 }
@@ -25,15 +27,22 @@ export function trendLine(
   x: (t: number) => number,
   y: (v: number) => number,
 ) {
+  if (!Array.isArray(data)) return "";
   let path = "",
     pen = "M";
   for (const f of data) {
-    const v = f.points[id].value;
-    if (typeof v !== "number") {
+    const v = f?.points?.[id]?.value;
+    if (typeof v !== "number" || !Number.isFinite(v)) {
       pen = "M";
       continue;
     }
-    path += `${pen}${x(f.minute).toFixed(2)},${y(v).toFixed(2)}`;
+    const px = x(f.minute);
+    const py = y(v);
+    if (!Number.isFinite(px) || !Number.isFinite(py)) {
+      pen = "M";
+      continue;
+    }
+    path += `${pen}${px.toFixed(2)},${py.toFixed(2)}`;
     pen = "L";
   }
   return path;

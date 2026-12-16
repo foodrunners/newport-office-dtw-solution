@@ -1,5 +1,15 @@
 pass
-# Review · Queue 6 single-FD historian read & path/NUL guards, NFKC register search, fail-closed replay/fetch guards, AirGuide route-change phase reset & semantic Review note lists
+# Review · Queue 6 defensive CLI/historian/trend/GTFS/MRT guards & WCAG Review heading hierarchy
+
+- `npm run check` (80 files linted with 0 warnings, strict TypeScript, 144/144 Node tests, `dist/index.html` SHA-256 `0d53d12c606011eea4b023222b5e46795dc81ec5d7bcf7f1e5729c965320c6bf`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in Node unit/API/contract tests (`03_review/{api,historian,contracts,gtfs,mrt}.test.ts`):
+  - `runCli` fails closed returning `null` with startup error diagnostics (never throwing `TypeError`) on `null`, primitive, array, or malformed `stdout`/`stderr` callback options.
+  - `readArrivalsAt`, `historianPath`, `display`, and `trendLine` fail closed safely on non-array/missing inputs, non-finite numeric readings (`NaN`/`Infinity`), invalid timestamps, and non-finite SVG projector coordinates without emitting `NaN` path commands or bridging gaps.
+  - `parseSchedule` rejects `null`/non-object/array `ParseLimits`, raw NUL bytes inside GTFS `.txt` tables, and duplicate `stop_id` or rail `route_id` rows; `upcoming` returns `[]` safely on malformed feeds or invalid station/direction inputs; `trainPose` returns finite coordinates without throwing on `null`/empty/short tracks, out-of-range/boundary `track.at` anchors, and non-finite track points.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - Every `#review/*` article (`assets`, `investigation`, `historian`, `data`, `green`, `travel`) exposes **exactly one `<h1>`** as its **first** visible heading with zero skipped heading levels (fixing the pre-existing `[2, 1, 2, 2]` and `[2, 3, 1, 2, 2]` outlines on `#review/data` and `#review/travel`), and renders with zero horizontal overflow at `1280`, `390`, and `320` px.
+
+## Queue 6 single-FD historian read & path/NUL guards, NFKC register search, fail-closed replay/fetch guards, AirGuide route-change phase reset & semantic Review note lists
 
 - `npm run check` (80 files linted with 0 warnings, strict TypeScript, 139/139 Node tests, `dist/index.html` SHA-256 `c0f4822cbedb64b163c267f2ad5bce906a3231104581920d8b0a6ded9853f2b6`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in Node unit/contract tests (`03_review/{historian,bim_gis,observation,contracts}.test.ts`):

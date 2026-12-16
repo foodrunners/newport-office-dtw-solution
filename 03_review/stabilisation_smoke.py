@@ -1501,6 +1501,36 @@ with sync_playwright() as p:
         )
     qpage.set_viewport_size({"width": 1280, "height": 840})
 
+    # Session 22 Slice 3 — Every #review/* article has exactly one <h1> as its FIRST heading (no h2/h3 before h1)
+    for review_hash in (
+        "#review/assets/L08-AHU",
+        "#review/investigation/fan/SE/660",
+        "#review/historian/recovery/L08-IAQ.CO2",
+        "#review/data",
+        "#review/green",
+        "#review/travel",
+    ):
+        qpage.goto(uri + review_hash, wait_until="load")
+        levels = qpage.evaluate(
+            """() => Array.from(document.querySelectorAll('main article h1, main article h2, main article h3, main article h4'))
+                .filter(h => getComputedStyle(h).display !== 'none')
+                .map(h => Number(h.tagName[1]))"""
+        )
+        assert levels and levels[0] == 1, f"Expected {review_hash} article to start with h1, got heading outline {levels}"
+        assert levels.count(1) == 1, f"Expected exactly one h1 inside {review_hash} article, got heading outline {levels}"
+        for idx in range(1, len(levels)):
+            assert levels[idx] <= levels[idx - 1] + 1, (
+                f"Skipped heading level on {review_hash}: {levels}"
+            )
+    for review_hash in ("#review/data", "#review/travel"):
+        qpage.goto(uri + review_hash, wait_until="load")
+        for vw in (1280, 390, 320):
+            qpage.set_viewport_size({"width": vw, "height": 840})
+            assert qpage.evaluate("document.documentElement.scrollWidth <= innerWidth"), (
+                f"Unexpected horizontal overflow on {review_hash} at {vw}px"
+            )
+    qpage.set_viewport_size({"width": 1280, "height": 840})
+
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()
 

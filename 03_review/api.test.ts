@@ -1117,3 +1117,33 @@ test("readStudyHtml and start enforce regular-file/symlink, non-file URL, safe-i
   const oversized = `<!doctype html><head></head><body>${"a".repeat(16 * 1024 * 1024 + 1)}</body>`;
   await assert.rejects(() => start(oversized), /exceeds allowed limit|size/i);
 });
+
+test("runCli fails closed returning null without throwing on null, non-object, array, or malformed callback options", async () => {
+  const { runCli } = await import("../02_build/output/local.ts");
+  const origError = console.error;
+  const logged: string[] = [];
+  console.error = (...args: unknown[]) => {
+    logged.push(args.map(String).join(" "));
+  };
+  try {
+    for (const badOpts of [null, "bad", 42, []]) {
+      const result = await runCli(badOpts as unknown as Record<string, unknown>);
+      assert.equal(result, null);
+    }
+    assert.equal(logged.length, 4);
+    assert.ok(logged.every((line) => line.includes("Run npm run check before npm start")));
+  } finally {
+    console.error = origError;
+  }
+
+  // Malformed stdout/stderr callbacks fail closed safely without crashing runCli
+  const errors: string[] = [];
+  const resBadStdout = await runCli({
+    htmlPath: "",
+    stdout: "not-a-fn" as unknown as (chunk: string) => void,
+    stderr: (msg) => errors.push(msg),
+    registerSignals: false,
+  });
+  assert.equal(resBadStdout, null);
+  assert.equal(errors.length, 1);
+});

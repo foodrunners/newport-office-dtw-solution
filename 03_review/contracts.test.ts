@@ -1540,3 +1540,41 @@ test("parseNoteBlocks parses numbered step blocks in live-data.md as semantic or
   assert.deepEqual(parseNoteBlocks(null as unknown as string), []);
   assert.deepEqual(parseNoteBlocks(undefined as unknown as string), []);
 });
+
+test("display and trendLine fail closed cleanly on missing points, non-finite values, and non-finite SVG coordinates", async () => {
+  const { simulate } = await import("../02_build/output/simulation.ts");
+  const { display, trendLine } = await import("../02_build/output/trends.ts");
+
+  const day = simulate("reference");
+  const sampleFrame = day[0];
+  assert.equal(display(sampleFrame, "UNKNOWN.POINT"), "Missing");
+
+  const nanFrame: typeof sampleFrame = {
+    ...sampleFrame,
+    points: {
+      ...sampleFrame.points,
+      "L08-IAQ.CO2": { value: Number.NaN, quality: "simulated" },
+    },
+  };
+  assert.equal(display(nanFrame, "L08-IAQ.CO2"), "Missing");
+
+  const infFrame: typeof sampleFrame = {
+    ...sampleFrame,
+    points: {
+      ...sampleFrame.points,
+      "L08-IAQ.CO2": { value: Number.POSITIVE_INFINITY, quality: "simulated" },
+    },
+  };
+  assert.equal(display(infFrame, "L08-IAQ.CO2"), "Missing");
+
+  // trendLine skips missing points & non-finite values/coordinates cleanly without throwing or emitting NaN
+  assert.equal(trendLine(null as unknown as typeof day, "L08-IAQ.CO2", (t) => t, (v) => v), "");
+  assert.equal(trendLine([sampleFrame], "UNKNOWN.POINT", (t) => t, (v) => v), "");
+
+  const mixedFrames = [sampleFrame, nanFrame, day[2]];
+  const path = trendLine(mixedFrames, "L08-IAQ.CO2", (t) => t, (v) => v);
+  assert.equal(path.includes("NaN"), false, `trendLine must never emit NaN: ${path}`);
+  assert.equal(path.split("M").length - 1, 2, `Expected 2 separate pen-down segments around NaN: ${path}`);
+
+  assert.equal(trendLine([sampleFrame, day[1]], "L08-IAQ.CO2", () => Number.NaN, (v) => v), "");
+});

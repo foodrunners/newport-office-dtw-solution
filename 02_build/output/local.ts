@@ -498,19 +498,35 @@ export type RunCliOptions = Readonly<{
 export async function runCli(
   options: RunCliOptions = {},
 ): Promise<{ server: Server; url: string; stop: () => void } | null> {
+  const defaultStderr = (message: string, error: unknown) => {
+    console.error(message, error);
+  };
+  if (typeof options !== "object" || options === null || Array.isArray(options)) {
+    defaultStderr(
+      "Cannot serve the study. Run npm run check before npm start.",
+      new Error("CLI options must be a plain object."),
+    );
+    return null;
+  }
   const {
     htmlPath = new URL("../../dist/index.html", import.meta.url),
     storeOptions,
-    stdout = (chunk: string) => {
-      process.stdout.write(chunk);
-    },
-    stderr = (message: string, error: unknown) => {
-      console.error(message, error);
-    },
+    stdout: rawStdout,
+    stderr: rawStderr,
     registerSignals = true,
   } = options;
+  const stderr = typeof rawStderr === "function" ? rawStderr : defaultStderr;
+  const stdout =
+    rawStdout === undefined
+      ? (chunk: string) => {
+          process.stdout.write(chunk);
+        }
+      : rawStdout;
   let stop: (() => void) | undefined;
   try {
+    if (typeof stdout !== "function") {
+      throw new Error("CLI stdout callback must be a function.");
+    }
     const html = await readStudyHtml(htmlPath);
     const { server, url } = await start(html, storeOptions);
     let stopped = false;

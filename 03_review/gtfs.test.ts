@@ -242,3 +242,61 @@ test("parseSchedule enforces strict CSV quoting, non-empty rail/stop/service IDs
     assert.throws(() => parseSchedule(validZip, badLimits), /limit/i);
   }
 });
+
+test("parseSchedule rejects NUL bytes, non-object limits, and duplicate stop/route IDs; upcoming fails closed on malformed feeds", async () => {
+  const { parseSchedule, upcoming } = await reader();
+  const validZip = zip();
+
+  // 1. Non-object / null / array limits fail closed
+  for (const badLimits of [null, "bad", 42, []]) {
+    assert.throws(
+      () => parseSchedule(validZip, badLimits as unknown as Record<string, unknown>),
+      /Invalid GTFS size limit/,
+    );
+  }
+
+  // 2. Raw NUL byte inside any GTFS .txt table fails closed
+  assert.throws(
+    () =>
+      parseSchedule(
+        zip({
+          ...files,
+          stops: files.stops.replace("Marina Bay", "Marina\0Bay"),
+        }),
+      ),
+    /NUL byte/i,
+  );
+
+  // 3. Duplicate stop_id in stops.txt and duplicate rail route_id in routes.txt fail closed
+  assert.throws(
+    () =>
+      parseSchedule(
+        zip({
+          ...files,
+          stops: `${files.stops}\ncc,Duplicate Station,`,
+        }),
+      ),
+    /Duplicate stop_id/i,
+  );
+  assert.throws(
+    () =>
+      parseSchedule(
+        zip({
+          ...files,
+          routes: `${files.routes}\ncc,1`,
+        }),
+      ),
+    /Duplicate route_id/i,
+  );
+
+  // 4. upcoming() fails closed returning [] on null/malformed feed or unknown station/direction
+  const now = Date.parse("2026-12-15T08:59:00+08:00");
+  assert.deepEqual(upcoming(null as unknown as ReturnType<typeof parseSchedule>, now, "CC32", 0), []);
+  assert.deepEqual(
+    upcoming({} as unknown as ReturnType<typeof parseSchedule>, now, "CC32", 0),
+    [],
+  );
+  const feed = parseSchedule(validZip);
+  assert.deepEqual(upcoming(feed, now, "INVALID" as "CC32", 0), []);
+  assert.deepEqual(upcoming(feed, now, "CC32", 9 as 0), []);
+});

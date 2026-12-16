@@ -116,7 +116,7 @@ export function TravelGate({
       <div className="trv-head">
         <div>
           <p className="kicker">Changi Airport · Leg completeness &amp; freshness gate</p>
-          <h2>Newport → Changi Airport readiness</h2>
+          <h1>Newport → Changi Airport readiness</h1>
           <p className="muted">
             {localApi
               ? "Read-only local loopback API (/api/v1/transport/changi)"
@@ -305,7 +305,7 @@ export function TravelGate({
       )}
 
       <section className="trv-modalities" aria-label="Transport data modality distinctions">
-        <h3>Data modality distinctions (kept strictly separate)</h3>
+        <h2>Data modality distinctions (kept strictly separate)</h2>
         <div className="trv-mod-grid">
           {TRANSPORT_MODALITIES.map((m) => (
             <div key={m.id} className="trv-mod-card" data-modality={m.id}>

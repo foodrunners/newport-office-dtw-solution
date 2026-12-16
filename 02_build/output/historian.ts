@@ -750,6 +750,9 @@ export function readArrivalsAt(
   const meta = scenarioById.get(scenarioId);
   const mapping = mappingByPoint.get(pointId);
   const clock = atMs ?? meta?.defaultAt ?? SCENARIO_BASE_MS;
+  if (!Array.isArray(allArrivals)) {
+    return restrictedRead({ pointId }, clock, "invalid-arrivals");
+  }
   if (!meta || !mapping) {
     return restrictedRead({ pointId }, clock, !meta ? "unknown-scenario" : "unmapped-point");
   }
@@ -786,15 +789,30 @@ export function historianPath(
   x: (ms: number) => number,
   y: (value: number) => number,
 ): string {
+  if (!Array.isArray(series)) return "";
   let path = "";
   let pen = "M";
   for (const bucket of series) {
-    if (bucket.state !== "accepted" || typeof bucket.value !== "number") {
+    if (
+      bucket?.state !== "accepted" ||
+      typeof bucket.value !== "number" ||
+      !Number.isFinite(bucket.value)
+    ) {
       pen = "M";
       continue;
     }
     const ms = Date.parse(bucket.observedAt);
-    path += `${pen}${x(ms).toFixed(2)},${y(bucket.value).toFixed(2)}`;
+    if (!isCanonicalUtcMs(ms)) {
+      pen = "M";
+      continue;
+    }
+    const px = x(ms);
+    const py = y(bucket.value);
+    if (!Number.isFinite(px) || !Number.isFinite(py)) {
+      pen = "M";
+      continue;
+    }
+    path += `${pen}${px.toFixed(2)},${py.toFixed(2)}`;
     pen = "L";
   }
   return path;

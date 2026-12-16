@@ -18,7 +18,7 @@ function Replay() {
     <section className="replay">
       <div>
         <p className="kicker">Synthetic test · L08-IAQ.CO2</p>
-        <h2>Can this value be shown?</h2>
+        <h1>Can this value be shown?</h1>
         <p>Fictional sensor · expires at 60 s · range 0–5,000 ppm. Not a comfort limit.</p>
         <a className="inline" href="#review/assets/L08-IAQ/SE/bms">Inspect the proposed sensor →</a>
       </div>
@@ -35,12 +35,18 @@ function Replay() {
 }
 
 // Render only the prose, ordered lists and pipe tables used by the three bundled notes. No HTML injection.
-function Note({ text }: { text: string }) {
+function Note({ text, demoteHeadings = false }: { text: string; demoteHeadings?: boolean }) {
   const blocks = parseNoteBlocks(text);
   return <>{blocks.map((block) => {
-    if (block.kind === "h1") return <h1 key={block.id}>{block.text}</h1>;
-    if (block.kind === "h2") return <h2 key={block.id}>{block.text}</h2>;
-    if (block.kind === "h3") return <h3 key={block.id}>{block.text}</h3>;
+    if (block.kind === "h1") {
+      return demoteHeadings ? <h2 key={block.id}>{block.text}</h2> : <h1 key={block.id}>{block.text}</h1>;
+    }
+    if (block.kind === "h2") {
+      return demoteHeadings ? <h3 key={block.id}>{block.text}</h3> : <h2 key={block.id}>{block.text}</h2>;
+    }
+    if (block.kind === "h3") {
+      return demoteHeadings ? <h4 key={block.id}>{block.text}</h4> : <h3 key={block.id}>{block.text}</h3>;
+    }
     if (block.kind === "p") return <p key={block.id}>{block.text}</p>;
     if (block.kind === "ol") {
       return <ol key={block.id}>{block.items.map((item) => <li key={item.id}>{item.text}</li>)}</ol>;
@@ -74,7 +80,10 @@ export function Review({ tab, ...selection }: Selection & { tab: string }) {
       {current === "assets" ? <Register {...selection} /> : current === "investigation" ? <InvestigationDrilldown {...selection} /> : current === "historian" ? <HistorianDrilldown {...selection} /> : <>
         {current === "data" && <Replay />}
         {current === "travel" && <TravelGate {...selection} />}
-        <Note text={current === "data" ? data : current === "green" ? green : travel} />
+        <Note
+          text={current === "data" ? data : current === "green" ? green : travel}
+          demoteHeadings={current === "data" || current === "travel"}
+        />
         <a className="inline" href={current === "travel" ? "#site" : current === "green" ? "#green" : "#systems/bms/SE/L08-IAQ"}>
           {current === "travel" ? "Open site map" : current === "green" ? "Open readiness checklist" : "Open SE monitoring path"} →
         </a>

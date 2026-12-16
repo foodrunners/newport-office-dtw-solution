@@ -64,6 +64,12 @@ function columns(line: string) {
 }
 function archive(zip: Uint8Array, limits?: ParseLimits) {
   check(zip instanceof Uint8Array, "Invalid GTFS archive.");
+  if (limits !== undefined) {
+    check(
+      typeof limits === "object" && limits !== null && !Array.isArray(limits),
+      "Invalid GTFS size limit.",
+    );
+  }
   const zipLimit = limits?.maxZipBytes ?? maxZip;
   const unzippedLimit = limits?.maxUnzippedBytes ?? maxUnzipped;
   check(
@@ -102,6 +108,7 @@ function archive(zip: Uint8Array, limits?: ParseLimits) {
     if (!raw && optional) return;
     check(raw, `Missing ${name}.txt at ZIP root.`);
     const text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
+    check(!text.includes("\0"), `Invalid NUL byte in ${name}.txt.`);
     const lines = text.split(/\r?\n/);
     check(lines.length <= 1500000, "Too many GTFS rows.");
     const head = columns(lines[0]).map((k) => k.trim());
@@ -215,14 +222,18 @@ export function parseSchedule(zip: Uint8Array, limits?: ParseLimits): Schedule {
     if (["1", "2", "400", "401", "402"].includes(get("route_type"))) {
       const routeId = get("route_id");
       check(routeId, "Empty route_id in routes.txt.");
+      check(!rails.has(routeId), "Duplicate route_id in routes.txt.");
       rails.add(routeId);
     }
   });
   const stops = new Map<string, string>(),
+    seenStops = new Set<string>(),
     parents = new Map<string, string>();
   rows("stops", "stop_id stop_name", (get) => {
     const id = get("stop_id");
     check(id, "Empty stop_id in stops.txt.");
+    check(!seenStops.has(id), "Duplicate stop_id in stops.txt.");
+    seenStops.add(id);
     const code = identify(get("stop_code")) ?? identify(get("stop_name")) ?? aliases.get(id);
     if (code) stops.set(id, code);
     if (get("parent_station")) parents.set(id, get("parent_station"));
@@ -283,6 +294,18 @@ export function parseSchedule(zip: Uint8Array, limits?: ParseLimits): Schedule {
 
 // Search actual civil dates, including the tail of yesterday and the start of tomorrow.
 export function upcoming(feed: Schedule, now: number, code: Code, direction: 0 | 1) {
+  if (
+    !feed ||
+    typeof feed !== "object" ||
+    !(feed.services instanceof Map) ||
+    !Array.isArray(feed.entries) ||
+    typeof feed.from !== "string" ||
+    typeof feed.until !== "string"
+  ) {
+    return [];
+  }
+  const targetDir = Object.hasOwn(directions, code) ? directions[code][direction] : undefined;
+  if (!targetDir) return [];
   if (!Number.isFinite(now) || now < -62135596800000 || now > 253402214400000) {
     return [];
   }
@@ -295,7 +318,7 @@ export function upcoming(feed: Schedule, now: number, code: Code, direction: 0 |
       key = date.toISOString().slice(0, 10).replaceAll("-", "");
     if (key < feed.from || (feed.until && key > feed.until)) continue;
     for (const item of feed.entries) {
-      if (item.station !== code || item.next !== directions[code][direction].nextCode) continue;
+      if (item.station !== code || item.next !== targetDir.nextCode) continue;
       const calendar = feed.services.get(item.service);
       if (!calendar) continue;
       const active =

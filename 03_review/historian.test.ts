@@ -884,3 +884,58 @@ test("openHistorianStore fails closed on malformed options, double-dot filenames
     /NUL byte/i,
   );
 });
+
+test("historianPath and readArrivalsAt fail closed on non-array inputs, non-finite values, bad timestamps, and non-finite SVG projectors", async () => {
+  const { historianPath, readArrivalsAt } = await import("../02_build/output/historian.ts");
+
+  assert.equal(historianPath(null as unknown as [], (ms) => ms, (v) => v), "");
+
+  const mkBucket = (observedAt: string, value: number) => {
+    const rx = Date.parse("2026-12-14T02:00:04.000Z");
+    return {
+      observedAt,
+      receivedAt: rx,
+      latestReceivedAt: rx,
+      state: "accepted" as const,
+      value,
+      unit: "ppm",
+      quality: "good",
+      revisions: [1],
+      arrivalCount: 1,
+      late: false,
+      delayMs: 4000,
+      reason: null,
+    };
+  };
+  const badSeries = [
+    mkBucket("2026-12-14T02:00:00.000Z", 620),
+    mkBucket("2026-12-14T02:01:00.000Z", Number.NaN),
+    mkBucket("not-a-timestamp", 640),
+    mkBucket("2026-12-14T02:03:00.000Z", 650),
+  ];
+
+  const svgPath = historianPath(
+    badSeries,
+    (ms) => (ms - Date.parse("2026-12-14T02:00:00.000Z")) / 1000,
+    (v) => v,
+  );
+  assert.equal(svgPath.includes("NaN"), false, `SVG path must never contain NaN: ${svgPath}`);
+  assert.equal(svgPath, "M0.00,620.00M180.00,650.00");
+
+  // Non-finite projector outputs also break the path cleanly instead of emitting NaN/Infinity
+  const badProjPath = historianPath(
+    [badSeries[0], badSeries[3]],
+    () => Number.POSITIVE_INFINITY,
+    (v) => v,
+  );
+  assert.equal(badProjPath, "");
+
+  // Non-array allArrivals fails closed to restricted instead of throwing TypeError
+  const read = readArrivalsAt(
+    null as unknown as [],
+    "recovery",
+    "L08-IAQ.CO2",
+  );
+  assert.equal(read.current.state, "restricted");
+  assert.equal(read.current.value, null);
+});
