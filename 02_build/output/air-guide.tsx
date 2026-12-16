@@ -6,9 +6,15 @@ import { supplyPath, type Trace } from "./services";
 // independent of trend playback, fan proofs, alarms and measured velocities.
 export function AirGuide({ route, move }: { route: Trace; move: (phase: number) => void }) {
   const [playing, setPlaying] = useState(false);
+  const routeKey = `${route.layer}:${route.zone.id}`;
+  const lastRouteKey = useRef(routeKey);
   const phase = useRef(0);
   const path = useMemo(() => supplyPath(route), [route]);
   useEffect(() => {
+    if (lastRouteKey.current !== routeKey) {
+      lastRouteKey.current = routeKey;
+      phase.current = 0;
+    }
     if (!path) {
       setPlaying(false);
       return;
@@ -27,7 +33,7 @@ export function AirGuide({ route, move }: { route: Trace; move: (phase: number) 
       frame = requestAnimationFrame(step);
     }
     return () => cancelAnimationFrame(frame);
-  }, [playing, move, path]);
+  }, [playing, move, path, routeKey]);
   if (!path) return null;
   const Icon = playing ? Pause : Play;
   return (

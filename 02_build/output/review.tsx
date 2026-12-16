@@ -34,7 +34,7 @@ function Replay() {
   );
 }
 
-// Render only the prose and pipe tables used by the three bundled notes. No HTML injection.
+// Render only the prose, ordered lists and pipe tables used by the three bundled notes. No HTML injection.
 function Note({ text }: { text: string }) {
   const blocks = parseNoteBlocks(text);
   return <>{blocks.map((block) => {
@@ -42,6 +42,9 @@ function Note({ text }: { text: string }) {
     if (block.kind === "h2") return <h2 key={block.id}>{block.text}</h2>;
     if (block.kind === "h3") return <h3 key={block.id}>{block.text}</h3>;
     if (block.kind === "p") return <p key={block.id}>{block.text}</p>;
+    if (block.kind === "ol") {
+      return <ol key={block.id}>{block.items.map((item) => <li key={item.id}>{item.text}</li>)}</ol>;
+    }
     return <table key={block.id} aria-label={block.label}>
       <thead><tr>{block.headers.map((col) => <th key={col.id} scope="col">{col.label}</th>)}</tr></thead>
       <tbody>{block.rows.map((row) => <tr key={row.id}>

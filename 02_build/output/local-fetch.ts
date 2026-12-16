@@ -43,11 +43,14 @@ export async function fetchLocalJson(
   url: string,
   options: FetchLocalJsonOptions = {},
 ): Promise<unknown> {
+  if (options === null || typeof options !== "object" || Array.isArray(options)) {
+    throw new Error("Invalid fetch options");
+  }
   if (
     typeof url !== "string" ||
     !url.startsWith("/") ||
     url.startsWith("//") ||
-    url.startsWith("/\\") ||
+    url.includes("\\") ||
     url.includes("#") ||
     hasControlChar(url) ||
     /\s/.test(url)

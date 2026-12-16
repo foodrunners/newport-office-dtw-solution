@@ -214,4 +214,16 @@ test("evaluateReplayCase covers all interactive Reading quality lab cases includ
   // Non-finite or negative sample age fails closed
   assert.deepEqual(evaluateReplayCase("fresh", -1), { state: "invalid", value: null });
   assert.deepEqual(evaluateReplayCase("fresh", Number.NaN), { state: "invalid", value: null });
+
+  // Unknown replay case IDs fail closed instead of falling through to "fresh" (700 ppm)
+  for (const unknownCase of ["", "unknown", "live", null]) {
+    assert.deepEqual(
+      evaluateReplayCase(unknownCase as unknown as (typeof REPLAY_CASES)[number][0], 10),
+      { state: "invalid", value: null },
+    );
+  }
+
+  // Sub-millisecond fractional age rounds receivedAt to canonical integer ms instead of failing
+  assert.equal(evaluateReplayCase("late", 0.0006).state, "accepted");
+  assert.equal(evaluateReplayCase("late", 0.0006).value, 700);
 });

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -46,8 +46,19 @@ function isStrictlyInside(parent: string, child: string): boolean {
 }
 
 function ensureDisposablePath(dir: string, filename: string): { dirPath: string; filePath: string } {
-  if (!/^[a-z0-9][a-z0-9._-]{0,63}\.ndjson$/i.test(filename) || WINDOWS_RESERVED_NAME.test(filename)) {
-    throw new Error(`Invalid disposable historian filename: ${filename}`);
+  if (
+    typeof filename !== "string" ||
+    filename.includes("..") ||
+    !/^[a-z0-9][a-z0-9._-]{0,63}\.ndjson$/i.test(filename) ||
+    WINDOWS_RESERVED_NAME.test(filename)
+  ) {
+    throw new Error(`Invalid disposable historian filename: ${String(filename)}`);
+  }
+  if (typeof dir !== "string" || dir.trim().length === 0) {
+    throw new Error("Historian store directory must be a valid non-empty path");
+  }
+  if (dir.includes("\0")) {
+    throw new Error("Historian store directory cannot use an invalid or reserved path segment");
   }
   const dirPath = resolve(dir);
   if (!isStrictlyInside(LOCAL_ROOT, dirPath)) {
@@ -229,9 +240,12 @@ function serializePathOp<T>(filePath: string, task: () => Promise<T>): Promise<T
 }
 
 export async function openHistorianStore(options: OpenStoreOptions = {}): Promise<HistorianStore> {
+  if (options === null || typeof options !== "object" || Array.isArray(options)) {
+    throw new Error("Invalid historian store options");
+  }
   const { dirPath, filePath } = ensureDisposablePath(
-    options.dir ?? DEFAULT_DIR,
-    options.filename ?? DEFAULT_FILE,
+    options.dir === undefined ? DEFAULT_DIR : options.dir,
+    options.filename === undefined ? DEFAULT_FILE : options.filename,
   );
   return serializePathOp(filePath, async () => {
     await ensureRealSubdirectory(dirPath);
@@ -274,7 +288,32 @@ export async function openHistorianStore(options: OpenStoreOptions = {}): Promis
       throw new Error("Historian store file exceeds maximum permitted size");
     }
 
-    const rawBytes = await readFile(filePath);
+    let rawBytes: Buffer;
+    const handle = await open(filePath, "r");
+    try {
+      const fdStat = await handle.stat();
+      if (!fdStat.isFile()) {
+        throw new Error("Historian store target must be a regular file, not a symlink or directory");
+      }
+      if (fdStat.size === 0) {
+        throw new Error("Corrupt historian store: empty file");
+      }
+      if (fdStat.size > MAX_STORE_BYTES) {
+        throw new Error("Historian store file exceeds maximum permitted size");
+      }
+      rawBytes = await handle.readFile();
+    } finally {
+      await handle.close();
+    }
+    if (rawBytes.byteLength === 0) {
+      throw new Error("Corrupt historian store: empty file");
+    }
+    if (rawBytes.byteLength > MAX_STORE_BYTES) {
+      throw new Error("Historian store file exceeds maximum permitted size");
+    }
+    if (rawBytes.includes(0)) {
+      throw new Error("Corrupt historian store: unexpected NUL byte");
+    }
     if (rawBytes.length >= 3 && rawBytes[0] === 0xef && rawBytes[1] === 0xbb && rawBytes[2] === 0xbf) {
       throw new Error("Corrupt historian store: unexpected UTF-8 BOM");
     }

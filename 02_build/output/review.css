@@ -6,6 +6,7 @@
 }
 .review article { flex-direction: column; align-items: stretch; gap: 18px; overflow-wrap: anywhere; }
 .review :where(article) > p { max-width: 82ch; white-space: pre-line; }
+.review :where(article) > ol { max-width: 82ch; margin: 0; padding-left: 1.4em; display: grid; gap: 10px; line-height: 1.55; }
 .review h2 { margin-top: 12px; font-size: 21px; }
 .review h1 { max-width: 31ch; }
 .review-links { margin-bottom: 26px; gap: 5px; border-bottom: 1px solid #c4d2d6; }

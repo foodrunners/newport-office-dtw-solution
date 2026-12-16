@@ -834,3 +834,53 @@ test("openHistorianStore rejects invalid UTF-8 byte sequences and UTF-8 BOM pref
     /Corrupt historian store|BOM|UTF-8/i,
   );
 });
+
+test("openHistorianStore fails closed on malformed options, double-dot filenames, empty files and NUL-byte payloads", async (t) => {
+  const { mkdtemp, readFile, rm, writeFile } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { openHistorianStore } = await import("../02_build/output/historian-store.ts");
+
+  const dir = await mkdtemp(resolve(process.cwd(), ".local", "hist-guard-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  // 1. Null / non-object / array options must fail closed with explicit validation error
+  for (const badOpts of [null, "bad", 42, []]) {
+    await assert.rejects(
+      () => openHistorianStore(badOpts as unknown as Record<string, unknown>),
+      /Invalid historian store options/i,
+    );
+  }
+
+  // 2. Non-string / blank / NUL dir and non-string / double-dot filename must fail closed
+  for (const badDir of ["", "   ", `${dir}\0bad`, 123]) {
+    await assert.rejects(
+      () => openHistorianStore({ dir: badDir as unknown as string, filename: "ok.ndjson" }),
+      /Historian store|Invalid/i,
+    );
+  }
+  for (const badName of ["bad..ndjson", "a..b.ndjson", 123, null]) {
+    await assert.rejects(
+      () => openHistorianStore({ dir, filename: badName as unknown as string }),
+      /Invalid disposable historian filename/i,
+    );
+  }
+
+  // 3. Empty (0-byte) NDJSON file fails closed explicitly before parsing
+  await writeFile(resolve(dir, "empty.ndjson"), Buffer.alloc(0));
+  await assert.rejects(
+    () => openHistorianStore({ dir, filename: "empty.ndjson" }),
+    /empty|missing header/i,
+  );
+
+  // 4. Raw NUL byte inside NDJSON file fails closed explicitly with NUL-byte error
+  const baseline = await openHistorianStore({ dir, filename: "clean.ndjson", rebuild: true });
+  const rawBytes = await readFile(baseline.filePath);
+  const withNul = Buffer.concat([rawBytes.subarray(0, 12), Buffer.from([0x00]), rawBytes.subarray(12)]);
+  await writeFile(resolve(dir, "nul-byte.ndjson"), withNul);
+  await assert.rejects(
+    () => openHistorianStore({ dir, filename: "nul-byte.ndjson" }),
+    /NUL byte/i,
+  );
+});

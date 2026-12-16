@@ -1489,3 +1489,54 @@ test("Cost, Green Mark, Changi Transport and Investigation validators fail close
   };
   assert.equal(validateInvestigationReport(invBadZone).valid, false);
 });
+
+test("fetchLocalJson rejects embedded backslashes in URLs and malformed options objects without calling fetchFn", async () => {
+  const { fetchLocalJson } = await import("../02_build/output/local-fetch.ts");
+  let called = 0;
+  const stubFetch = (async () => {
+    called += 1;
+    return new Response("{}", { headers: { "content-type": "application/json" } });
+  }) as unknown as typeof fetch;
+
+  for (const badUrl of ["/api\\v1/services.geojson", "/api/v1/..\\services.geojson", "/api/v1/services?a=\\b"]) {
+    await assert.rejects(
+      () => fetchLocalJson(badUrl, { fetchFn: stubFetch }),
+      /same-origin relative path/i,
+    );
+  }
+  assert.equal(called, 0);
+
+  for (const badOpts of [null, "bad", 42, []]) {
+    await assert.rejects(
+      () => fetchLocalJson("/api/v1/services.geojson", badOpts as unknown as Record<string, unknown>),
+      /Invalid fetch options/i,
+    );
+  }
+});
+
+test("parseNoteBlocks parses numbered step blocks in live-data.md as semantic ordered lists and handles non-string input safely", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { resolve } = await import("node:path");
+  const { parseNoteBlocks } = await import("../02_build/output/note.ts");
+
+  const raw = await readFile(resolve(process.cwd(), "01_evidence/output/live-data.md"), "utf8");
+  const blocks = parseNoteBlocks(raw);
+  const lists = blocks.filter((b) => b.kind === "ol");
+  assert.equal(lists.length, 1, "Expected 1 semantic ordered list in live-data.md");
+  const ol = lists[0];
+  if (ol && ol.kind === "ol") {
+    assert.equal(ol.items.length, 5);
+    assert.match(ol.items[0].text, /^Owner and BMS operator:/);
+    assert.match(ol.items[4].text, /^Building \(future\):/);
+    assert.equal(new Set(ol.items.map((i) => i.id)).size, 5);
+  }
+
+  // Mixed numbered + unnumbered paragraph remains a plain paragraph rather than dropping lines
+  const mixed = parseNoteBlocks("1. First item\nUnnumbered continuation line");
+  assert.equal(mixed.length, 1);
+  assert.equal(mixed[0]?.kind, "p");
+
+  // Non-string input fails safely to empty array
+  assert.deepEqual(parseNoteBlocks(null as unknown as string), []);
+  assert.deepEqual(parseNoteBlocks(undefined as unknown as string), []);
+});

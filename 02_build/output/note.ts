@@ -5,12 +5,14 @@ export type NoteTableRow = Readonly<{
   label: string;
   cells: readonly NoteTableCell[];
 }>;
+export type NoteListItem = Readonly<{ id: string; text: string }>;
 
 export type NoteBlock =
   | Readonly<{ kind: "h1"; id: string; text: string }>
   | Readonly<{ kind: "h2"; id: string; text: string }>
   | Readonly<{ kind: "h3"; id: string; text: string }>
   | Readonly<{ kind: "p"; id: string; text: string }>
+  | Readonly<{ kind: "ol"; id: string; items: readonly NoteListItem[] }>
   | Readonly<{
       kind: "table";
       id: string;
@@ -35,8 +37,9 @@ export function clampReplayAge(age: number): number {
   return Math.max(0, Math.min(120, Math.round(age)));
 }
 
-// Parse only plain prose headings and pipe tables from bundled study notes. No HTML injection.
+// Parse only plain prose headings, ordered lists and pipe tables from bundled study notes. No HTML injection.
 export function parseNoteBlocks(text: string): readonly NoteBlock[] {
+  if (typeof text !== "string") return [];
   const cleaned = text
     .replace(/\r\n?/g, "\n")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
@@ -101,6 +104,21 @@ export function parseNoteBlocks(text: string): readonly NoteBlock[] {
           continue;
         }
       }
+    }
+    const listLines = block
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    if (listLines.length > 0 && listLines.every((line) => /^\d+\.\s+\S/.test(line))) {
+      out.push({
+        kind: "ol",
+        id: `b${seq}-ol`,
+        items: listLines.map((line, li) => ({
+          id: `b${seq}-i${li}`,
+          text: line.replace(/^\d+\.\s+/, ""),
+        })),
+      });
+      continue;
     }
     out.push({ kind: "p", id: `b${seq}-p`, text: block });
   }

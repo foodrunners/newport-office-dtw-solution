@@ -154,10 +154,11 @@ export type RegisterCollection = typeof register;
 export type RegisterFeature = RegisterCollection["features"][number];
 
 export function searchRegister(features: readonly RegisterFeature[], query: string): RegisterFeature[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return [...features];
+  const list: readonly RegisterFeature[] = Array.isArray(features) ? features : [];
+  const needle = typeof query === "string" ? query.normalize("NFKC").trim().toLowerCase() : "";
+  if (!needle) return [...list];
   const terms = needle.split(/\s+/).filter(Boolean);
-  return features.filter(({ id, properties: p }) => {
+  return list.filter(({ id, properties: p }) => {
     const haystack = [
       id,
       p.siteId,
@@ -173,6 +174,7 @@ export function searchRegister(features: readonly RegisterFeature[], query: stri
       ...p.points.flatMap((pt) => [pt.id, pt.label, pt.role, pt.unit]),
     ]
       .join(" ")
+      .normalize("NFKC")
       .toLowerCase();
     return terms.every((term) => haystack.includes(term));
   });

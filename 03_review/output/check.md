@@ -1,5 +1,18 @@
 pass
-# Review · Queue 6 pre-read HTML loader/start guards, strict GTFS CSV/ID/limit hardening, Building 3D airflow phase persistence & MRT Label-in-Name parity
+# Review · Queue 6 single-FD historian read & path/NUL guards, NFKC register search, fail-closed replay/fetch guards, AirGuide route-change phase reset & semantic Review note lists
+
+- `npm run check` (80 files linted with 0 warnings, strict TypeScript, 139/139 Node tests, `dist/index.html` SHA-256 `c0f4822cbedb64b163c267f2ad5bce906a3231104581920d8b0a6ded9853f2b6`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in Node unit/contract tests (`03_review/{historian,bim_gis,observation,contracts}.test.ts`):
+  - `openHistorianStore` fails closed cleanly on `null`/primitive/array `options`, blank/NUL/non-string `dir`, double-dot (`bad..ndjson`) or non-string `filename`, empty (0-byte) NDJSON files, and NDJSON payloads containing raw NUL (`0x00`) bytes via a single opened file handle (`open` + `handle.stat()` + `handle.readFile()`).
+  - `searchRegister` normalizes Unicode subscript queries (`"CO₂"` → all 4 IAQ sensors; `"L08-IAQ.CO₂"` → `L08-IAQ`) and fails safely on non-array/non-string inputs without throwing.
+  - `evaluateReplayCase` fails closed (`{ state: "invalid", value: null }`) on unknown case IDs instead of falling through to `"fresh"` (`700 ppm`) and rounds sub-second `receivedAt` offsets cleanly; `fetchLocalJson` rejects embedded backslashes anywhere in relative URLs and malformed `options` objects before invoking `fetchFn`.
+  - `parseNoteBlocks` parses `live-data.md` numbered steps 1–5 into a semantic `{ kind: "ol" }` block with unique item IDs, keeps mixed numbered/unnumbered prose as plain paragraphs, and returns `[]` safely on non-string inputs.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - Switching zones (`SE` → `NW`) after playing and pausing airflow resets `AirGuide` phase cleanly to `0` in both 2D Floor plan (`#systems/cooling/NW` SVG marker transforms match fresh load) and Building 3D (`#building/8/cooling/NW` canvas matches fresh load), while same-route equipment switches continue preserving paused 3D phase.
+  - `#review/assets` search accepts Unicode `"CO₂"` (4 IAQ sensors) and `"L08-IAQ.CO₂"` (`L08-IAQ`).
+  - `#review/data` renders semantic `article > ol > li` with 5 steps (`Owner and BMS operator:` through `Building (future):`) and zero horizontal overflow at `1280`, `390`, and `320` px.
+
+## Queue 6 pre-read HTML loader/start guards, strict GTFS CSV/ID/limit hardening, Building 3D airflow phase persistence & MRT Label-in-Name parity
 
 - `npm run check` (80 files linted with 0 warnings, strict TypeScript, 135/135 Node tests, `dist/index.html` SHA-256 `156a387791d1174380079d8c1e4afa0f10f99cae6b885ac551018f40b307d67d`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in Node unit/API tests (`03_review/{api,gtfs}.test.ts`):

@@ -1444,6 +1444,63 @@ with sync_playwright() as p:
         "Expected paused 3D airflow arrow phase to persist across same-route equipment switch"
     )
 
+    # Session 21 Slice 3 — AirGuide resets phase to 0 on zone change (SE -> NW) in both 2D plan and 3D Building,
+    # Service Register search normalizes Unicode subscript CO₂, and #review/data renders semantic <ol> steps
+    qpage.goto(uri + "#systems/cooling/NW", wait_until="load")
+    expect(qpage.locator('svg g[data-air-zone="NW"] path')).to_have_count(7)
+    nw_svg_phase0 = qpage.locator('svg g[data-air-zone="NW"] path').evaluate_all(
+        "els => els.map(e => e.getAttribute('transform'))"
+    )
+    qpage.goto(uri + "#systems/cooling/SE", wait_until="load")
+    qpage.get_by_role("button", name="Play airflow", exact=True).click()
+    qpage.wait_for_timeout(360)
+    qpage.get_by_role("button", name="Pause airflow", exact=True).click()
+    qpage.locator('a[href="#systems/cooling/NW"]').first.click()
+    expect(qpage.locator('svg g[data-air-zone="NW"] path')).to_have_count(7)
+    nw_svg_after_switch = qpage.locator('svg g[data-air-zone="NW"] path').evaluate_all(
+        "els => els.map(e => e.getAttribute('transform'))"
+    )
+    assert nw_svg_after_switch == nw_svg_phase0, (
+        "Expected paused 2D airflow phase from SE to reset cleanly to phase 0 when switching to NW"
+    )
+
+    qpage.goto(uri + "#building/8/cooling/NW", wait_until="load")
+    expect(qpage.locator("canvas")).to_be_visible()
+    qpage.wait_for_timeout(180)
+    b_nw_phase0 = qpage.locator("canvas").screenshot()
+    qpage.goto(uri + "#building/8/cooling/SE/L08-AHU", wait_until="load")
+    expect(qpage.locator("canvas")).to_be_visible()
+    qpage.get_by_role("button", name="Play airflow", exact=True).click()
+    qpage.wait_for_timeout(360)
+    qpage.get_by_role("button", name="Pause airflow", exact=True).click()
+    qpage.locator('.b-zones a[href="#building/8/cooling/NW"]').click()
+    expect(qpage.locator(".air-guide")).to_contain_text("VAV-NW")
+    qpage.wait_for_timeout(180)
+    b_nw_after_switch = qpage.locator("canvas").screenshot()
+    assert b_nw_after_switch == b_nw_phase0, (
+        "Expected paused Building 3D airflow phase from SE to reset cleanly to phase 0 when switching to NW"
+    )
+
+    qpage.goto(uri + "#review/assets", wait_until="load")
+    reg_search = qpage.get_by_label("Find equipment or point", exact=True)
+    reg_search.fill("CO₂")
+    expect(qpage.locator(".device-index a")).to_have_count(4)
+    reg_search.fill("L08-IAQ.CO₂")
+    expect(qpage.locator(".device-index a")).to_have_count(1)
+    expect(qpage.locator(".device-index a").first).to_contain_text("L08-IAQ")
+
+    qpage.goto(uri + "#review/data", wait_until="load")
+    data_steps = qpage.locator("article > ol > li")
+    expect(data_steps).to_have_count(5)
+    expect(data_steps.first).to_contain_text("Owner and BMS operator:")
+    expect(data_steps.last).to_contain_text("Building (future):")
+    for vw in (1280, 390, 320):
+        qpage.set_viewport_size({"width": vw, "height": 840})
+        assert qpage.evaluate("document.documentElement.scrollWidth <= innerWidth"), (
+            f"Unexpected horizontal overflow on #review/data at {vw}px"
+        )
+    qpage.set_viewport_size({"width": 1280, "height": 840})
+
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()
 

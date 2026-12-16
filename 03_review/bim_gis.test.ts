@@ -262,3 +262,21 @@ test("validateRegisterGeometry fails closed safely on null/non-object register, 
   assert.equal(malformedReport.passed, false);
   assert.ok(malformedReport.issues.length >= 2);
 });
+
+test("searchRegister normalizes Unicode subscript queries like CO₂ and fails safely on malformed inputs", async () => {
+  const { searchRegister } = await import("../02_build/output/register.ts");
+
+  assert.deepEqual(
+    searchRegister(register.features, "CO₂").map((f) => f.id).sort(),
+    ["IAQ-NE", "IAQ-NW", "IAQ-SW", "L08-IAQ"],
+  );
+  assert.deepEqual(
+    searchRegister(register.features, "L08-IAQ.CO₂").map((f) => f.id),
+    ["L08-IAQ"],
+  );
+  assert.equal(
+    searchRegister(register.features, null as unknown as string).length,
+    register.features.length,
+  );
+  assert.deepEqual(searchRegister(null as unknown as typeof register.features, "CO2"), []);
+});

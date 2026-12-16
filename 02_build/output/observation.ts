@@ -310,10 +310,14 @@ export const REPLAY_CASES = [
 
 export type ReplayCaseId = (typeof REPLAY_CASES)[number][0];
 
+const REPLAY_CASE_IDS = new Set<string>(REPLAY_CASES.map(([id]) => id));
+
 export function evaluateReplayCase(example: ReplayCaseId, ageSeconds: number) {
+  if (typeof example !== "string" || !REPLAY_CASE_IDS.has(example)) return invalid;
   if (!Number.isFinite(ageSeconds) || ageSeconds < 0) return invalid;
   const time = Date.UTC(2025, 0, 1);
   const now = time + Math.round(ageSeconds * 1000);
+  const delayedOffsetMs = Math.round(Math.min(ageSeconds, 1) * 1000);
   const mapping = { source: "fixture-study", tag: "zone-se", maxAgeMs: 60000, maxPpm: 5000 };
   const row = {
     schema: example === "simulation" ? "simulation.newport.l08.v1" : "newport.co2-fixture.v1",
@@ -348,7 +352,7 @@ export function evaluateReplayCase(example: ReplayCaseId, ageSeconds: number) {
       { raw: row, receivedAt: time },
       {
         raw: { ...row, observedAt: new Date(time - 10_000).toISOString(), quality: "good", value: 700 },
-        receivedAt: time + Math.min(ageSeconds, 1) * 1000,
+        receivedAt: time + delayedOffsetMs,
       },
     ];
   } else {
@@ -360,7 +364,7 @@ export function evaluateReplayCase(example: ReplayCaseId, ageSeconds: number) {
           value: example === "duplicate" ? 700 : 950,
           observedAt: new Date(time - (example === "late" ? 10_000 : 0)).toISOString(),
         },
-        receivedAt: time + Math.min(ageSeconds, 1) * 1000,
+        receivedAt: time + delayedOffsetMs,
       });
     }
   }
