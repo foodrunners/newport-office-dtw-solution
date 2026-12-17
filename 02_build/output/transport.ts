@@ -884,21 +884,44 @@ export function buildFictionalScenarioInput(
 }
 
 export function evaluateTransportItinerary(input: TransportItineraryInput): TransportEvaluation {
-  const mode = resolveTransportMode(input.mode);
-  const terminal = resolveChangiTerminal(input.terminal);
-  const scenario = scenarioById.get(input.scenarioId) ?? changiScenarios[0];
+  const validInput = Boolean(input && typeof input === "object" && !Array.isArray(input));
+  const safeInput = validInput ? input : null;
+  const mode = resolveTransportMode(safeInput?.mode);
+  const terminal = resolveChangiTerminal(safeInput?.terminal);
+  const scenario =
+    (safeInput?.scenarioId ? scenarioById.get(safeInput.scenarioId) : undefined) ??
+    changiScenarios[0];
   const requiredSpecs = REQUIRED_LEGS[mode];
-  const evaluatedMs = parseCanonicalUtc(input.evaluatedAtUtc);
-  const evaluatedAtSgt = formatUtcToSgt(input.evaluatedAtUtc);
+  const rawEvaluatedAtUtc = typeof safeInput?.evaluatedAtUtc === "string" ? safeInput.evaluatedAtUtc : "";
+  const evaluatedMs = parseCanonicalUtc(rawEvaluatedAtUtc);
+  const evaluatedAtSgt = formatUtcToSgt(rawEvaluatedAtUtc);
 
   const inputById = new Map<string, TransportLegInput>();
-  let duplicateOrInvalid = false;
-  for (const leg of input.legs) {
-    if (inputById.has(leg.id)) duplicateOrInvalid = true;
-    inputById.set(leg.id, leg);
+  let duplicateOrInvalid = !validInput;
+  const reasons: string[] = [];
+  if (!validInput) {
+    reasons.push("Invalid itinerary payload — fail closed.");
+  } else if (!Array.isArray(safeInput?.legs)) {
+    duplicateOrInvalid = true;
+    reasons.push("Itinerary legs must be an array — fail closed.");
+  } else {
+    for (const leg of safeInput.legs) {
+      if (
+        !leg ||
+        typeof leg !== "object" ||
+        Array.isArray(leg) ||
+        typeof leg.id !== "string" ||
+        leg.id.trim().length === 0
+      ) {
+        duplicateOrInvalid = true;
+        reasons.push("Malformed leg entry in itinerary — fail closed.");
+        continue;
+      }
+      if (inputById.has(leg.id)) duplicateOrInvalid = true;
+      inputById.set(leg.id, leg);
+    }
   }
 
-  const reasons: string[] = [];
   if (evaluatedMs === undefined) {
     duplicateOrInvalid = true;
     reasons.push("Invalid canonical UTC evaluation timestamp — fail closed.");
@@ -1357,7 +1380,7 @@ export function evaluateTransportItinerary(input: TransportItineraryInput): Tran
     scenarioId: scenario.id,
     scenarioLabel: scenario.label,
     terminal,
-    evaluatedAtUtc: input.evaluatedAtUtc,
+    evaluatedAtUtc: rawEvaluatedAtUtc,
     evaluatedAtSgt,
     status,
     badgeText,

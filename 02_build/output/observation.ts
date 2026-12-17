@@ -124,6 +124,32 @@ export type ClassifiedArrival =
       reason: string;
     }>;
 
+function hasValidMappingEnvelope(input: unknown): input is PointMapping {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return false;
+  const m = input as Record<string, unknown>;
+  return (
+    typeof m.mappingRevision === "string" &&
+    /^[a-z0-9][a-z0-9._-]{1,47}$/i.test(m.mappingRevision) &&
+    typeof m.pointId === "string" &&
+    m.pointId.trim().length > 0 &&
+    isFixtureSource(m.source) &&
+    typeof m.nativeTag === "string" &&
+    m.nativeTag.trim().length > 0 &&
+    typeof m.unit === "string" &&
+    m.unit.trim().length > 0 &&
+    typeof m.scope === "string" &&
+    m.scope.trim().length > 0 &&
+    typeof m.minValue === "number" &&
+    Number.isFinite(m.minValue) &&
+    typeof m.maxValue === "number" &&
+    Number.isFinite(m.maxValue) &&
+    m.maxValue > m.minValue &&
+    typeof m.maxAgeMs === "number" &&
+    Number.isSafeInteger(m.maxAgeMs) &&
+    m.maxAgeMs > 0
+  );
+}
+
 // Validate one observation arrival against a versioned point mapping without leaking raw payloads.
 export function classifyObservation(
   raw: unknown,
@@ -133,6 +159,9 @@ export function classifyObservation(
 ): ClassifiedArrival {
   if (!isCanonicalUtcMs(receivedAt) || !isCanonicalUtcMs(now) || receivedAt > now) {
     return { kind: "quarantined", receivedAt: isCanonicalUtcMs(receivedAt) ? receivedAt : 0, reason: "clock-reversal" };
+  }
+  if (!hasValidMappingEnvelope(mapping)) {
+    return { kind: "quarantined", receivedAt, reason: "invalid-mapping" };
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { kind: "quarantined", receivedAt, reason: "malformed-envelope" };

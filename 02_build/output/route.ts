@@ -23,7 +23,7 @@ const SECTION_SET = new Set<string>(SECTIONS);
 const PRESERVED_REVIEW_TABS = new Set(["assets", "historian", "travel", "investigation"]);
 
 export function decodeHashSegment(segment: string | undefined): string | undefined {
-  if (segment === undefined) return undefined;
+  if (typeof segment !== "string") return undefined;
   if (!segment.includes("%")) return segment;
   try {
     return decodeURIComponent(segment);
@@ -33,7 +33,8 @@ export function decodeHashSegment(segment: string | undefined): string | undefin
 }
 
 export function parseHashRoute(hash: string): ParsedHashRoute {
-  const trimmed = hash.startsWith("#") ? hash.slice(1) : hash;
+  const safeHash = typeof hash === "string" ? hash : "";
+  const trimmed = safeHash.startsWith("#") ? safeHash.slice(1) : safeHash;
   const parts = trimmed.length === 0 ? [] : trimmed.split("/").map(decodeHashSegment);
   const [route, sub, item, rawDevice, rawMode] = parts;
   const section: AppSection =

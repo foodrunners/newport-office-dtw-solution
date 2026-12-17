@@ -406,7 +406,7 @@ export function Viewer({
                     : "Exterior study"
                   : "Tanjong Pagar · Singapore"}
             </p>
-            <h2>
+            <p className="viewtitle-title">
               {rail
                 ? "Newport & MRT"
                 : level
@@ -418,7 +418,7 @@ export function Viewer({
                       : mode === "Sky gardens"
                         ? "Residential gardens"
                         : "Newport Plaza"}
-            </h2>
+            </p>
           </div>
         )}
         {!fallback ? (

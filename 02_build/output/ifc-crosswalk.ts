@@ -205,14 +205,39 @@ export function resolveIfcCrosswalk(
   deviceId: string,
   entries: readonly SyntheticIfcEntry[] = defaultIfcCrosswalk,
 ): IfcCrosswalkResolution {
-  const matches = entries.filter((e) => e.deviceId === deviceId);
-  if (matches.length === 0) {
+  const safeId = typeof deviceId === "string" ? deviceId : "";
+  if (safeId.trim().length === 0 || !Array.isArray(entries)) {
     return {
       status: "absent",
-      deviceId,
+      deviceId: safeId,
       entry: null,
       conflicts: [],
       note: "Unmapped in synthetic IFC crosswalk — absent mapping is explicit; do not invent GlobalIds.",
+    };
+  }
+  const matches = entries.filter(
+    (e): e is SyntheticIfcEntry =>
+      Boolean(e && typeof e === "object" && !Array.isArray(e) && e.deviceId === safeId),
+  );
+  if (matches.length === 0) {
+    return {
+      status: "absent",
+      deviceId: safeId,
+      entry: null,
+      conflicts: [],
+      note: "Unmapped in synthetic IFC crosswalk — absent mapping is explicit; do not invent GlobalIds.",
+    };
+  }
+  if (
+    !registerDeviceIds.has(safeId) ||
+    matches.some((e) => !isSyntheticIfcEntry(e) || !SYNTHETIC_REF_PATTERN.test(e.syntheticRef))
+  ) {
+    return {
+      status: "absent",
+      deviceId: safeId,
+      entry: null,
+      conflicts: [],
+      note: "Withheld — invalid synthetic IFC crosswalk entry rejected (never accept invented GlobalIds or approvedPlacement=true).",
     };
   }
 
@@ -232,7 +257,7 @@ export function resolveIfcCrosswalk(
   if (unique.length > 1) {
     return {
       status: "revision-conflict",
-      deviceId,
+      deviceId: safeId,
       entry: null,
       conflicts: unique,
       note: `Withheld due to ${unique.length} conflicting synthetic IFC revisions (${unique.map((u) => u.modelRevision).join(" vs ")}).`,
@@ -241,7 +266,7 @@ export function resolveIfcCrosswalk(
 
   return {
     status: "mapped",
-    deviceId,
+    deviceId: safeId,
     entry: unique[0],
     conflicts: [],
     note: "Synthetic IFC4.3 study crosswalk only — not an imported IFC model or approved placement.",
@@ -250,7 +275,8 @@ export function resolveIfcCrosswalk(
 
 export function ifcCrosswalkSummary(entries: readonly SyntheticIfcEntry[] = defaultIfcCrosswalk) {
   const check = validateCrosswalkEntries(entries);
-  const resolutions = register.features.map((f) => resolveIfcCrosswalk(f.id, entries));
+  const safeEntries = Array.isArray(entries) ? entries : [];
+  const resolutions = register.features.map((f) => resolveIfcCrosswalk(f.id, safeEntries));
   return {
     schema: IFC_CROSSWALK_SCHEMA,
     provenance: "synthetic-study" as const,
@@ -260,7 +286,7 @@ export function ifcCrosswalkSummary(entries: readonly SyntheticIfcEntry[] = defa
     absentCount: resolutions.filter((r) => r.status === "absent").length,
     conflictCount: resolutions.filter((r) => r.status === "revision-conflict").length,
     totalDevices: resolutions.length,
-    entries,
+    entries: safeEntries,
   };
 }
 

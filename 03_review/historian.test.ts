@@ -939,3 +939,64 @@ test("historianPath and readArrivalsAt fail closed on non-array inputs, non-fini
   assert.equal(read.current.state, "restricted");
   assert.equal(read.current.value, null);
 });
+
+test("compareReads and pointContext fail closed on null reads, self-comparison, blank units, and non-finite values", async () => {
+  const { compareReads, pointContext, readScenarioHistory, scenarioById } = await import(
+    "../02_build/output/historian.ts"
+  );
+
+  const recoveredAt = scenarioById
+    .get("recovery")
+    ?.checkpoints.find((c) => c.id === "recovered")?.at;
+  assert.ok(recoveredAt !== undefined);
+  const se = readScenarioHistory("recovery", "L08-IAQ.CO2", recoveredAt);
+  const nw = readScenarioHistory("recovery", "IAQ-NW.CO2", recoveredAt);
+  assert.equal(se.current.state, "accepted");
+  assert.equal(nw.current.state, "accepted");
+  assert.equal(compareReads(se, nw).comparable, true);
+
+  // Null / malformed reads fail closed without throwing TypeError
+  const nullLeft = compareReads(null as unknown as typeof se, nw);
+  assert.equal(nullLeft.comparable, false);
+  assert.equal(nullLeft.delta, null);
+  assert.equal(nullLeft.reason, "invalid-read");
+
+  const nullRight = compareReads(se, null as unknown as typeof nw);
+  assert.equal(nullRight.comparable, false);
+  assert.equal(nullRight.delta, null);
+  assert.equal(nullRight.reason, "invalid-read");
+
+  // Comparing a point to itself is withheld rather than reporting a spurious 0 delta
+  const selfCmp = compareReads(se, se);
+  assert.equal(selfCmp.comparable, false);
+  assert.equal(selfCmp.delta, null);
+  assert.equal(selfCmp.reason, "same-point");
+
+  // Blank units must never match as comparable
+  const blankSe = { ...se, mapping: se.mapping ? { ...se.mapping, unit: "   " } : null };
+  const blankNw = { ...nw, mapping: nw.mapping ? { ...nw.mapping, unit: "   " } : null };
+  const blankCmp = compareReads(blankSe, blankNw);
+  assert.equal(blankCmp.comparable, false);
+  assert.equal(blankCmp.delta, null);
+  assert.equal(blankCmp.reason, "incompatible-units");
+
+  // Non-finite accepted value must never emit delta: NaN
+  const nanSe = { ...se, current: { ...se.current, value: Number.NaN } };
+  const nanCmp = compareReads(nanSe, nw);
+  assert.equal(nanCmp.comparable, false);
+  assert.equal(nanCmp.delta, null);
+  assert.equal(nanCmp.reason, "primary-invalid");
+
+  const infNw = { ...nw, current: { ...nw.current, value: Number.POSITIVE_INFINITY } };
+  const infCmp = compareReads(se, infNw);
+  assert.equal(infCmp.comparable, false);
+  assert.equal(infCmp.delta, null);
+  assert.equal(infCmp.reason, "peer-invalid");
+
+  // Non-string pointContext fails safely without throwing TypeError
+  assert.deepEqual(pointContext(null as unknown as string), {
+    deviceId: "L08-IAQ",
+    zoneId: "SE",
+    layer: "bms",
+  });
+});

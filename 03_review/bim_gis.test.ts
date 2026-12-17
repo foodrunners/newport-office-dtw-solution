@@ -280,3 +280,54 @@ test("searchRegister normalizes Unicode subscript queries like CO₂ and fails s
   );
   assert.deepEqual(searchRegister(null as unknown as typeof register.features, "CO2"), []);
 });
+
+test("resolveIfcCrosswalk and ifcCrosswalkSummary fail closed on forged GlobalIds, approvedPlacement=true, and malformed entries", async () => {
+  const {
+    defaultIfcCrosswalk,
+    ifcCrosswalkSummary,
+    resolveIfcCrosswalk,
+  } = await import("../02_build/output/ifc-crosswalk.ts");
+
+  const fakeGuid = {
+    ...defaultIfcCrosswalk[0],
+    syntheticRef: "2O2Fr$t4X7Zf8NOew3FLOH",
+  };
+  const fakeApproved = {
+    ...defaultIfcCrosswalk[0],
+    approvedPlacement: true as unknown as false,
+  };
+  const fakeProvenance = {
+    ...defaultIfcCrosswalk[0],
+    provenance: "real-ifc" as unknown as "synthetic-study",
+  };
+
+  // Invalid entries for a device must NEVER resolve as mapped (alone or mixed with valid entries)
+  for (const candidateEntries of [
+    [fakeGuid],
+    [fakeApproved],
+    [fakeProvenance],
+    [defaultIfcCrosswalk[0], fakeGuid],
+  ]) {
+    const res = resolveIfcCrosswalk("L08-AHU", candidateEntries);
+    assert.equal(res.status, "absent", `Expected absent fail-closed resolution, got ${res.status}`);
+    assert.equal(res.entry, null);
+  }
+
+  // ifcCrosswalkSummary must not count forged/invalid entries as mapped and handles non-array safely
+  const badSummary = ifcCrosswalkSummary([fakeGuid, fakeApproved]);
+  assert.equal(badSummary.valid, false);
+  assert.equal(badSummary.mappedCount, 0);
+
+  const nullSummary = ifcCrosswalkSummary(null as unknown as typeof defaultIfcCrosswalk);
+  assert.equal(nullSummary.valid, false);
+  assert.equal(nullSummary.mappedCount, 0);
+  assert.deepEqual(nullSummary.entries, []);
+
+  // Malformed entries / non-array / non-string deviceId must fail closed without throwing TypeError
+  assert.equal(resolveIfcCrosswalk("L08-AHU", null as unknown as typeof defaultIfcCrosswalk).status, "absent");
+  assert.equal(
+    resolveIfcCrosswalk("L08-AHU", [null as unknown as (typeof defaultIfcCrosswalk)[0]]).status,
+    "absent",
+  );
+  assert.equal(resolveIfcCrosswalk(null as unknown as string, defaultIfcCrosswalk).status, "absent");
+});

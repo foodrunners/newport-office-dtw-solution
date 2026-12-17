@@ -207,6 +207,13 @@ with sync_playwright() as p:
                     const det = h.closest('details');
                     return !det || det.open;
                 }).map(h => Number(h.tagName[1]));
+                if (headings.length < 1) {
+                    probs.push('no-visible-headings');
+                } else {
+                    if (headings[0] !== 1) probs.push(`first-heading-h${headings[0]}(${headings.join(',')})`);
+                    const h1Count = headings.filter(l => l === 1).length;
+                    if (h1Count !== 1) probs.push(`h1-count=${h1Count}`);
+                }
                 for (let i = 1; i < headings.length; i++) {
                     if (headings[i] > headings[i - 1] + 1) {
                         probs.push(`heading-skip(h${headings[i - 1]}->h${headings[i]})`);
@@ -1530,6 +1537,48 @@ with sync_playwright() as p:
                 f"Unexpected horizontal overflow on {review_hash} at {vw}px"
             )
     qpage.set_viewport_size({"width": 1280, "height": 840})
+
+    # Session 23 Slice 3 — Expanded Building disclosures keep valid h1-first outline & overlay titles preserve typography
+    qpage.goto(uri + "#building", wait_until="load")
+    for summary_text in ("Green Mark · Evidence gaps", "Operator guide & limitations", "Architecture & sources"):
+        qpage.locator("details.b-more > summary", has_text=summary_text).click()
+    expanded_levels = qpage.evaluate(
+        """() => Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6')).filter(h => {
+            if (getComputedStyle(h).display === 'none') return false;
+            const det = h.closest('details');
+            return !det || det.open;
+        }).map(h => Number(h.tagName[1]))"""
+    )
+    assert expanded_levels and expanded_levels[0] == 1, f"Expanded #building outline must start with h1: {expanded_levels}"
+    assert expanded_levels.count(1) == 1, f"Expanded #building outline must have one h1: {expanded_levels}"
+    for idx in range(1, len(expanded_levels)):
+        assert expanded_levels[idx] <= expanded_levels[idx - 1] + 1, (
+            f"Skipped heading level on expanded #building: {expanded_levels}"
+        )
+    b_overlay = qpage.locator(".viewtitle .viewtitle-title")
+    expect(b_overlay).to_be_visible()
+    expect(b_overlay).to_have_text("Newport Plaza")
+    b_style = b_overlay.evaluate("el => ({ tag: el.tagName, weight: getComputedStyle(el).fontWeight, size: parseFloat(getComputedStyle(el).fontSize) })")
+    assert b_style["tag"] == "P" and b_style["weight"] == "630" and b_style["size"] >= 20, f"Unexpected building overlay style: {b_style}"
+    for vw in (1280, 390, 320):
+        qpage.set_viewport_size({"width": vw, "height": 840})
+        assert qpage.evaluate("document.documentElement.scrollWidth <= innerWidth"), (
+            f"Unexpected horizontal overflow on expanded #building at {vw}px"
+        )
+    qpage.set_viewport_size({"width": 1280, "height": 840})
+
+    qpage.goto(uri + "#site", wait_until="load")
+    s_overlay = qpage.locator(".viewtitle .viewtitle-title")
+    expect(s_overlay).to_be_visible()
+    expect(s_overlay).to_have_text("Site context")
+    assert s_overlay.evaluate("el => el.tagName") == "P"
+
+    qpage.goto(uri + "#site/13987546455", wait_until="load")
+    m_overlay = qpage.locator(".mrt-maphead .mrt-maptitle")
+    expect(m_overlay).to_be_visible()
+    expect(m_overlay).to_have_text("Nearby MRT")
+    m_style = m_overlay.evaluate("el => ({ tag: el.tagName, weight: getComputedStyle(el).fontWeight, size: parseFloat(getComputedStyle(el).fontSize) })")
+    assert m_style["tag"] == "P" and m_style["weight"] == "630" and m_style["size"] >= 20, f"Unexpected MRT overlay style: {m_style}"
 
     assert not qerrors, f"Queue 6 browser errors: {qerrors}"
     qctx.close()

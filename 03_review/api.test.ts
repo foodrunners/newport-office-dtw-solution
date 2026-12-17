@@ -1147,3 +1147,14 @@ test("runCli fails closed returning null without throwing on null, non-object, a
   assert.equal(resBadStdout, null);
   assert.equal(errors.length, 1);
 });
+
+test("isCliEntrypoint fails closed on blank/non-string argv1 and non-file moduleUrl", async () => {
+  const { resolve } = await import("node:path");
+  const { pathToFileURL } = await import("node:url");
+  const { isCliEntrypoint } = await import("../02_build/output/local.ts");
+
+  assert.equal(isCliEntrypoint("   ", pathToFileURL(resolve("   ")).href, "win32"), false);
+  assert.equal(isCliEntrypoint(123 as unknown as string, "file:///C:/repo/local.ts", "win32"), false);
+  assert.equal(isCliEntrypoint("/repo/local.ts", "https://example.com/repo/local.ts", "linux"), false);
+  assert.equal(isCliEntrypoint("/repo/local.ts", null as unknown as string, "linux"), false);
+});

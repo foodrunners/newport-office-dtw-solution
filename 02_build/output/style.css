@@ -280,7 +280,7 @@ header nav a[aria-current] svg {
     top: 12px;
     left: 18px;
   }
-  .viewer .viewtitle h2 {
+  .viewer .viewtitle .viewtitle-title {
     font-size: 20px;
   }
   .viewer .viewtitle .kicker {
@@ -341,8 +341,12 @@ header nav a[aria-current] svg {
   top: 30px;
   pointer-events: none;
 }
-.viewtitle h2 {
+.viewtitle .viewtitle-title {
+  margin: 0;
   font-size: clamp(21px, 2vw, 30px);
+  font-weight: 630;
+  line-height: 1.16;
+  letter-spacing: -0.045em;
   text-shadow: 0 1px 7px #edf4f6;
 }
 .kicker,
@@ -1029,7 +1033,7 @@ select {
     top: 15px;
     left: 15px;
   }
-  .viewtitle h2 {
+  .viewtitle .viewtitle-title {
     font-size: 19px;
   }
   .viewtitle .kicker {

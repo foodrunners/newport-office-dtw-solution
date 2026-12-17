@@ -282,3 +282,38 @@ test("resolveTravelSelection normalizes hash deep-links and reconciles incompati
     terminal: "T4",
   });
 });
+
+test("evaluateTransportItinerary fails closed without throwing on null input, non-array legs, or null leg entries", async () => {
+  const { evaluateTransportItinerary } = await import("../02_build/output/transport.ts");
+
+  for (const badInput of [null, undefined, "bad", 42, []]) {
+    const res = evaluateTransportItinerary(badInput as unknown as Parameters<typeof evaluateTransportItinerary>[0]);
+    assert.equal(res.status, "rejected-invalid");
+    assert.equal(res.liveEtaMinutes, null);
+    assert.equal(res.rehearsalMinutes, null);
+    assert.equal(res.isRealEta, false);
+    assert.equal(res.qualifiedForOperationalUse, false);
+    assert.ok(res.suppressionReasons.length > 0);
+  }
+
+  const badLegs = evaluateTransportItinerary({
+    mode: "rail",
+    scenarioId: "unconnected",
+    terminal: "T3",
+    evaluatedAtUtc: "2026-12-14T02:00:00.000Z",
+    legs: null as unknown as [],
+  });
+  assert.equal(badLegs.status, "rejected-invalid");
+  assert.equal(badLegs.liveEtaMinutes, null);
+
+  const nullLegItem = evaluateTransportItinerary({
+    mode: "rail",
+    scenarioId: "fictional-rehearsal-complete",
+    terminal: "T3",
+    evaluatedAtUtc: "2026-12-14T02:00:00.000Z",
+    legs: [null as unknown as never],
+  });
+  assert.equal(nullLegItem.status, "rejected-invalid");
+  assert.equal(nullLegItem.liveEtaMinutes, null);
+  assert.equal(nullLegItem.rehearsalMinutes, null);
+});

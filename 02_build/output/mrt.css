@@ -55,6 +55,13 @@
 .mrt-maphead .kicker {
   margin-bottom: 3px;
 }
+.mrt-maphead .mrt-maptitle {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 630;
+  line-height: 1.16;
+  letter-spacing: -0.045em;
+}
 .mrt-maphead > span {
   font-weight: 700;
   display: grid;
@@ -400,7 +407,7 @@
     padding: 14px;
     gap: 10px;
   }
-  .mrt-maphead h2 {
+  .mrt-maphead .mrt-maptitle {
     font-size: 20px;
   }
   .mrt-maphead .kicker {

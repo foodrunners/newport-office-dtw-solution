@@ -452,8 +452,49 @@ export function evaluatePointHistory(
 }
 
 export function compareReads(primary: HistorianRead, peer: HistorianRead): HistorianComparison {
+  if (
+    !isPlainRecord(primary) ||
+    !isPlainRecord(peer) ||
+    !isPlainRecord(primary.current) ||
+    !isPlainRecord(peer.current) ||
+    typeof primary.current.pointId !== "string" ||
+    typeof peer.current.pointId !== "string"
+  ) {
+    return {
+      primaryPointId:
+        isPlainRecord(primary) && isPlainRecord(primary.current) && typeof primary.current.pointId === "string"
+          ? primary.current.pointId
+          : "",
+      peerPointId:
+        isPlainRecord(peer) && isPlainRecord(peer.current) && typeof peer.current.pointId === "string"
+          ? peer.current.pointId
+          : "",
+      unit: null,
+      comparable: false,
+      delta: null,
+      reason: "invalid-read",
+    };
+  }
+  const primaryUnit =
+    isPlainRecord(primary.mapping) && typeof primary.mapping.unit === "string"
+      ? primary.mapping.unit.trim()
+      : "";
+  const peerUnit =
+    isPlainRecord(peer.mapping) && typeof peer.mapping.unit === "string"
+      ? peer.mapping.unit.trim()
+      : "";
+  if (primary.current.pointId === peer.current.pointId) {
+    return {
+      primaryPointId: primary.current.pointId,
+      peerPointId: peer.current.pointId,
+      unit: primaryUnit.length > 0 ? primary.mapping?.unit ?? null : null,
+      comparable: false,
+      delta: null,
+      reason: "same-point",
+    };
+  }
   const unitMatch =
-    primary.mapping !== null && peer.mapping !== null && primary.mapping.unit === peer.mapping.unit;
+    primaryUnit.length > 0 && peerUnit.length > 0 && primary.mapping?.unit === peer.mapping?.unit;
   if (!unitMatch) {
     return {
       primaryPointId: primary.current.pointId,
@@ -464,7 +505,7 @@ export function compareReads(primary: HistorianRead, peer: HistorianRead): Histo
       reason: "incompatible-units",
     };
   }
-  if (primary.current.state !== "accepted" || primary.current.value === null) {
+  if (primary.current.state !== "accepted") {
     return {
       primaryPointId: primary.current.pointId,
       peerPointId: peer.current.pointId,
@@ -474,7 +515,17 @@ export function compareReads(primary: HistorianRead, peer: HistorianRead): Histo
       reason: `primary-${primary.current.state}`,
     };
   }
-  if (peer.current.state !== "accepted" || peer.current.value === null) {
+  if (typeof primary.current.value !== "number" || !Number.isFinite(primary.current.value)) {
+    return {
+      primaryPointId: primary.current.pointId,
+      peerPointId: peer.current.pointId,
+      unit: primary.current.unit,
+      comparable: false,
+      delta: null,
+      reason: "primary-invalid",
+    };
+  }
+  if (peer.current.state !== "accepted") {
     return {
       primaryPointId: primary.current.pointId,
       peerPointId: peer.current.pointId,
@@ -482,6 +533,16 @@ export function compareReads(primary: HistorianRead, peer: HistorianRead): Histo
       comparable: false,
       delta: null,
       reason: `peer-${peer.current.state}`,
+    };
+  }
+  if (typeof peer.current.value !== "number" || !Number.isFinite(peer.current.value)) {
+    return {
+      primaryPointId: primary.current.pointId,
+      peerPointId: peer.current.pointId,
+      unit: primary.current.unit,
+      comparable: false,
+      delta: null,
+      reason: "peer-invalid",
     };
   }
   return {
@@ -853,6 +914,7 @@ export function stateLabel(state: CurrentState): string {
 }
 
 export function pointContext(pointId: string): { deviceId: string; zoneId: "NW" | "NE" | "SW" | "SE"; layer: "bms" | "cooling" } {
+  if (typeof pointId !== "string") return { deviceId: "L08-IAQ", zoneId: "SE", layer: "bms" };
   const deviceId = pointId.split(".")[0] ?? "L08-IAQ";
   if (deviceId === "VAV-SE") return { deviceId, zoneId: "SE", layer: "cooling" };
   if (deviceId === "IAQ-NW") return { deviceId, zoneId: "NW", layer: "bms" };

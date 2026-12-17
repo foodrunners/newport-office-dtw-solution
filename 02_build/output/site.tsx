@@ -138,7 +138,7 @@ export function Site({ stop, next }: { stop: string; next?: string }) {
         </svg>
         <div className="viewtitle">
           <span className="kicker">Tanjong Pagar</span>
-          <h2>Site context</h2>
+          <p className="viewtitle-title">Site context</p>
         </div>
         <div className="north" aria-hidden="true">↑ N</div>
         <div className="tools">

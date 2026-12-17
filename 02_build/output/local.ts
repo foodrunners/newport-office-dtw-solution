@@ -475,10 +475,14 @@ export function isCliEntrypoint(
   moduleUrl: string = import.meta.url,
   platform: string = process.platform,
 ): boolean {
-  if (!argv1) return false;
+  if (typeof argv1 !== "string" || argv1.trim().length === 0 || typeof moduleUrl !== "string") {
+    return false;
+  }
   try {
+    const modUrl = new URL(moduleUrl);
+    if (modUrl.protocol !== "file:") return false;
     const argHref = pathToFileURL(resolve(argv1)).href;
-    const modHref = new URL(moduleUrl).href;
+    const modHref = modUrl.href;
     return platform === "win32"
       ? argHref.toLowerCase() === modHref.toLowerCase()
       : argHref === modHref;

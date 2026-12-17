@@ -9,7 +9,21 @@ export type Line = {
 import { assets } from "./assets.ts";
 export function totals(rows: Line[], year: number) {
   const sum = { OPEX: 0, CAPEX: 0 };
-  for (const row of rows) if (row.year === year) sum[row.kind] += row.cents;
+  if (!Array.isArray(rows) || !Number.isInteger(year)) return sum;
+  for (const row of rows) {
+    if (
+      !row ||
+      typeof row !== "object" ||
+      row.year !== year ||
+      (row.kind !== "OPEX" && row.kind !== "CAPEX") ||
+      typeof row.cents !== "number" ||
+      !Number.isSafeInteger(row.cents) ||
+      row.cents <= 0
+    ) {
+      continue;
+    }
+    sum[row.kind] += row.cents;
+  }
   return sum;
 }
 const LINE_KEYS = new Set(["id", "asset", "description", "cents", "year", "kind"]);
@@ -57,6 +71,7 @@ export function validated(value: unknown): Line[] {
   return value;
 }
 export function parseAmount(input: string): number | null {
+  if (typeof input !== "string") return null;
   const match = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(input.trim());
   if (!match) return null;
   const value = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));

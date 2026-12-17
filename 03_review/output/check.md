@@ -1,5 +1,17 @@
 pass
-# Review · Queue 6 defensive CLI/historian/trend/GTFS/MRT guards & WCAG Review heading hierarchy
+# Review · Queue 6 fail-closed contract/domain guards & site-wide WCAG h1-first heading hierarchy
+
+- `npm run check` (80 files linted with 0 warnings, strict TypeScript, 150/150 Node tests, `dist/index.html` SHA-256 `4c091b45fc928f2684fefa3045b4594a39f7f1b443ebae0e7966142bd7e7b3f3`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
+- Verified in Node unit/API/contract tests (`03_review/{observation,bim_gis,historian,transport,contracts,api}.test.ts`):
+  - `classifyObservation` quarantines `null`/non-object/array, `NaN`-bounded, inverted-range, non-positive `maxAgeMs`, non-fixture `source`, and blank-identifier mappings as `"invalid-mapping"` instead of throwing `TypeError` or failing open on out-of-range values.
+  - `resolveIfcCrosswalk` and `ifcCrosswalkSummary` fail closed as `"absent"` (`entry: null`, `mappedCount: 0`) on forged real IFC GlobalIds, `approvedPlacement: true`, wrong `provenance`, mixed valid+invalid entries, and `null`/non-array inputs.
+  - `compareReads` and `pointContext` fail closed cleanly on `null`/malformed reads (`"invalid-read"`), self-comparisons (`"same-point"`), blank units (`"incompatible-units"`), and `NaN`/`Infinity` values (`"primary-invalid"` / `"peer-invalid"`).
+  - `evaluateTransportItinerary` (`"rejected-invalid"`), `parseAmount`, `totals`, `decodeHashSegment`, `parseHashRoute`, and `isCliEntrypoint` fail closed without throwing `TypeError` on `null`/non-object/non-array/non-string/whitespace inputs or non-`file:` module URLs.
+- Verified in isolated Chrome (`03_review/stabilisation_smoke.py`, offline `file://` + loopback `http://127.0.0.1`, reduced motion, zero console/page errors, zero external requests):
+  - All 20 routes across `1280×900`, `390×844`, and `320×740` px (60 viewport/route audits) now pass strict `headings[0] === 1`, unique `<h1>` (`h1Count === 1`), zero skipped heading levels, and zero horizontal overflow — resolving the remaining `[2, 1, ...]` inversions on Building, Site, and MRT views while preserving exact overlay typography (`<p class="viewtitle-title">` / `<p class="mrt-maptitle">`, `fontWeight: 630`, `>= 20px`).
+  - Expanding all three `#building` disclosures (**Green Mark · Evidence gaps**, **Operator guide & limitations**, **Architecture & sources**) simultaneously preserves a valid `<h1>`-first outline, zero skipped heading levels, and zero horizontal overflow across `1280`, `390`, and `320` px.
+
+## Queue 6 defensive CLI/historian/trend/GTFS/MRT guards & WCAG Review heading hierarchy
 
 - `npm run check` (80 files linted with 0 warnings, strict TypeScript, 144/144 Node tests, `dist/index.html` SHA-256 `0d53d12c606011eea4b023222b5e46795dc81ec5d7bcf7f1e5729c965320c6bf`), `python -I _tools/links.py` (18 files, 91 links, 0 broken) and all fourteen Chrome Playwright suites in `README.md` passed against the rebuilt standalone bundle and loopback `127.0.0.1` server.
 - Verified in Node unit/API/contract tests (`03_review/{api,historian,contracts,gtfs,mrt}.test.ts`):

@@ -359,7 +359,7 @@ function RailScene({ code, way, children }: Choice & { children: ReactNode }) {
       <div className="mrt-maphead">
         <div>
           <p className="kicker">Newport Plaza</p>
-          <h2>Nearby MRT</h2>
+          <p className="mrt-maptitle">Nearby MRT</p>
         </div>
         <span aria-hidden="true">↑ N</span>
       </div>

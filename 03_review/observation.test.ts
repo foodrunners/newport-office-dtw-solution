@@ -227,3 +227,62 @@ test("evaluateReplayCase covers all interactive Reading quality lab cases includ
   assert.equal(evaluateReplayCase("late", 0.0006).state, "accepted");
   assert.equal(evaluateReplayCase("late", 0.0006).value, 700);
 });
+
+test("classifyObservation quarantines malformed, NaN-bounded, or non-fixture point mappings instead of throwing or failing open", async () => {
+  const { classifyObservation } = await import("../02_build/output/observation.ts");
+  const validMapping = {
+    mappingRevision: "l08-map-v1",
+    pointId: "L08-IAQ.CO2",
+    source: "fixture-bms",
+    nativeTag: "L08.SE.CO2",
+    unit: "ppm",
+    minValue: 300,
+    maxValue: 5000,
+    maxAgeMs: 60_000,
+    scope: "Keppel east",
+  };
+  const validV1Row = {
+    schema: "newport.observation.v1",
+    revision: 1,
+    mappingRevision: "l08-map-v1",
+    source: "fixture-bms",
+    tag: "L08.SE.CO2",
+    observedAt: "2026-12-14T02:00:00.000Z",
+    quality: "good",
+    value: 99999,
+    unit: "ppm",
+  };
+  const rx = Date.parse("2026-12-14T02:00:05.000Z");
+
+  // Baseline valid mapping rejects out-of-range 99999 ppm
+  assert.equal(classifyObservation(validV1Row, validMapping, rx, rx).kind, "invalid-observation");
+
+  // Null / non-object / array mappings must fail closed with quarantined invalid-mapping (no TypeError)
+  for (const badMapping of [null, undefined, "bad", 42, []]) {
+    const res = classifyObservation(validV1Row, badMapping as unknown as typeof validMapping, rx, rx);
+    assert.deepEqual(res, { kind: "quarantined", receivedAt: rx, reason: "invalid-mapping" });
+  }
+
+  // NaN / inverted range bounds, non-positive/NaN maxAgeMs, non-fixture source, or blank IDs must NEVER fail open
+  const malformedMappings = [
+    { ...validMapping, minValue: Number.NaN },
+    { ...validMapping, maxValue: Number.NaN },
+    { ...validMapping, minValue: 5000, maxValue: 300 },
+    { ...validMapping, minValue: 500, maxValue: 500 },
+    { ...validMapping, maxAgeMs: Number.NaN },
+    { ...validMapping, maxAgeMs: 0 },
+    { ...validMapping, source: "live-bms" },
+    { ...validMapping, pointId: "   " },
+    { ...validMapping, nativeTag: "" },
+    { ...validMapping, unit: "  " },
+    { ...validMapping, mappingRevision: "" },
+  ];
+  for (const badMapping of malformedMappings) {
+    const res = classifyObservation(validV1Row, badMapping, rx, rx);
+    assert.deepEqual(
+      res,
+      { kind: "quarantined", receivedAt: rx, reason: "invalid-mapping" },
+      `Expected quarantine for malformed mapping: ${JSON.stringify(badMapping)}`,
+    );
+  }
+});

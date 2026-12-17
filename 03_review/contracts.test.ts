@@ -1578,3 +1578,62 @@ test("display and trendLine fail closed cleanly on missing points, non-finite va
 
   assert.equal(trendLine([sampleFrame, day[1]], "L08-IAQ.CO2", () => Number.NaN, (v) => v), "");
 });
+
+test("cost helpers (parseAmount, totals) and route helpers (decodeHashSegment, parseHashRoute) fail closed on malformed inputs", async () => {
+  const { parseAmount, totals } = await import("../02_build/output/cost.ts");
+  const { decodeHashSegment, parseHashRoute } = await import("../02_build/output/route.ts");
+
+  // parseAmount returns null on non-string input instead of throwing TypeError
+  for (const badInput of [null, undefined, 42, {}, []]) {
+    assert.equal(parseAmount(badInput as unknown as string), null);
+  }
+
+  // totals handles non-array rows, non-integer year, null rows, unknown kind, and non-finite cents safely
+  assert.deepEqual(totals(null as unknown as [], 2026), { OPEX: 0, CAPEX: 0 });
+  assert.deepEqual(
+    totals(
+      [
+        null as unknown as never,
+        { id: "1", asset: "L08-AHU", description: "Filter", cents: Number.NaN, year: 2026, kind: "OPEX" },
+        {
+          id: "2",
+          asset: "L08-AHU",
+          description: "Bad kind",
+          cents: 500,
+          year: 2026,
+          kind: "OTHER" as unknown as "OPEX",
+        },
+        { id: "3", asset: "L08-AHU", description: "Valid", cents: 2500, year: 2026, kind: "CAPEX" },
+      ],
+      2026,
+    ),
+    { OPEX: 0, CAPEX: 2500 },
+  );
+  assert.deepEqual(
+    totals(
+      [{ id: "3", asset: "L08-AHU", description: "Valid", cents: 2500, year: 2026, kind: "CAPEX" }],
+      Number.NaN,
+    ),
+    { OPEX: 0, CAPEX: 0 },
+  );
+
+  // decodeHashSegment and parseHashRoute never throw on non-string values
+  assert.equal(decodeHashSegment(null as unknown as string), undefined);
+  assert.equal(decodeHashSegment(42 as unknown as string), undefined);
+  assert.deepEqual(parseHashRoute(null as unknown as string), {
+    section: "building",
+    floor: 0,
+    sub: undefined,
+    item: undefined,
+    device: undefined,
+    mode: undefined,
+  });
+  assert.deepEqual(parseHashRoute(123 as unknown as string), {
+    section: "building",
+    floor: 0,
+    sub: undefined,
+    item: undefined,
+    device: undefined,
+    mode: undefined,
+  });
+});
